@@ -30,6 +30,16 @@ test('hub colors are deterministic, non-off and avoid excluded hues', () => {
   }
 });
 
+test('hub color selection avoids occupied colors until the palette is exhausted', () => {
+  const original = colorFromText('hub-collision');
+  const available = colorFromText('hub-collision', [original.name]);
+  assert.notEqual(available.name, original.name);
+  assert.equal(
+    colorFromText('hub-collision', Object.keys(hubColorPalette)).name,
+    original.name
+  );
+});
+
 test('global gains and gamma affect LED values without changing pill colors', () => {
   const saved = structuredClone(hubColorCalibration);
   try {

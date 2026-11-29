@@ -19,13 +19,13 @@ import { errorMessage, installDOM, present } from './helpers/dom.ts';
 
 const hooks = hubHooks;
 const { HubsProvider } = hooks;
-function fakeHub(uuid = 'hub-one') {
+function fakeHub(uuid = 'hub-one', type = HubType.TECHNIC_MEDIUM_HUB) {
   const led = fakeDevice('LED', DeviceType.HUB_LED);
   led.portId = 50;
   const voltage = fakeDevice('VOLTAGE_SENSOR', DeviceType.VOLTAGE_SENSOR);
   voltage.portId = 60;
   voltage.values = { voltage: { voltage: 0 } };
-  const hub = makeHub(uuid, HubType.TECHNIC_MEDIUM_HUB, {
+  const hub = makeHub(uuid, type, {
     LED: led,
     VOLTAGE_SENSOR: voltage,
   });
@@ -87,6 +87,53 @@ async function mount(t: TestContext, strict = false) {
     unmount,
   };
 }
+
+test('connected hubs of the same type avoid assigned colors used by active peers', async (t) => {
+  const view = await mount(t);
+  const firstUuid = 'hub-color-first';
+  const firstColor = lego.colorFromText(firstUuid);
+  let collisionUuid: string | undefined;
+  for (let index = 0; index < 1000; index += 1) {
+    const candidate = `hub-color-${index}`;
+    if (
+      candidate !== firstUuid &&
+      lego.colorFromText(candidate).name === firstColor.name
+    ) {
+      collisionUuid = candidate;
+      break;
+    }
+  }
+  assert.ok(collisionUuid);
+
+  const first = fakeHub(firstUuid);
+  lego.add = async () => first;
+  await act(() => view.api.add());
+  assert.equal(present(view.api.hubs.get(firstUuid)).color, firstColor.hex);
+
+  const sameType = fakeHub(collisionUuid);
+  lego.add = async () => sameType;
+  await act(() => view.api.add());
+  const sameTypeColor = lego.colorFromText(collisionUuid, [firstColor.name]);
+  assert.equal(
+    present(view.api.hubs.get(collisionUuid)).color,
+    sameTypeColor.hex
+  );
+  assert.notEqual(sameTypeColor.name, firstColor.name);
+
+  let otherTypeUuid: string | undefined;
+  for (let index = 0; index < 1000; index += 1) {
+    const candidate = `hub-other-${index}`;
+    if (lego.colorFromText(candidate).name === firstColor.name) {
+      otherTypeUuid = candidate;
+      break;
+    }
+  }
+  assert.ok(otherTypeUuid);
+  const otherType = fakeHub(otherTypeUuid, HubType.WEDO2_SMART_HUB);
+  lego.add = async () => otherType;
+  await act(() => view.api.add());
+  assert.equal(present(view.api.hubs.get(otherTypeUuid)).color, firstColor.hex);
+});
 
 test('hub hooks require their provider', () => {
   function Outside() {

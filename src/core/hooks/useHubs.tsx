@@ -7,7 +7,10 @@ import React, {
   useState,
   type PropsWithChildren,
 } from 'react';
+import tinycolor from 'tinycolor2';
 import lego, { CONSTS } from '../clients/lego';
+import { hubColorPalette } from '../clients/hub-colors';
+import type { RgbColor } from '../clients/hub-colors';
 import type { HubInfo, RawDevice, RawHub } from '../types';
 import type { ProjectHub } from '../project';
 import logger from '../../utils/logger';
@@ -18,6 +21,8 @@ type HubSession = {
   sensors: Map<number, RawDevice>;
   connectionOrder: number;
   color: string;
+  colorName: string;
+  lightRgb: RgbColor;
   timer?: ReturnType<typeof setTimeout>;
   onAttach: (device: RawDevice) => void;
   onDetach: (device: RawDevice) => void;
@@ -48,6 +53,7 @@ type HubContextValue = {
     color: string,
     expectedHub: object
   ) => Promise<void>;
+  getHubLightRgb: (uuid: string) => RgbColor;
 };
 
 const hubsContext = createContext<HubContextValue | null>(null);
@@ -181,12 +187,21 @@ export function HubsProvider({ children }: PropsWithChildren) {
     function start(hub: RawHub, current: HubLifecycle): void {
       const existing = current.sessions.get(hub.uuid);
       if (existing) stop(existing);
+      const unavailableColors = [...current.sessions.values()]
+        .filter(
+          (session) =>
+            session.hub.uuid !== hub.uuid && session.hub.type === hub.type
+        )
+        .map((session) => session.colorName);
+      const assignedColor = lego.colorFromText(hub.uuid, unavailableColors);
       current.connectionOrder += 1;
       const session: HubSession = {
         hub,
         sensors: new Map(),
         connectionOrder: current.connectionOrder,
-        color: lego.colorFromText(hub.uuid).hex,
+        color: assignedColor.hex,
+        colorName: assignedColor.name,
+        lightRgb: assignedColor.rgb,
         onAttach: () => undefined,
         onDetach: () => undefined,
         onDisconnect: () => undefined,
@@ -303,6 +318,12 @@ export function HubsProvider({ children }: PropsWithChildren) {
         )
           throw new Error('A hub connection changed during replacement');
         session.color = oldHub.color;
+        session.colorName =
+          Object.entries(hubColorPalette).find(
+            ([, candidate]) =>
+              candidate.hex.toLowerCase() === oldHub.color.toLowerCase()
+          )?.[0] || '';
+        session.lightRgb = tinycolor(oldHub.color).toRgb();
         const next = new Map(hubs);
         next.set(newUuid, { ...newHub, color: oldHub.color });
         next.delete(oldUuid);
@@ -406,8 +427,15 @@ export function HubsProvider({ children }: PropsWithChildren) {
           if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))
             throw new Error('Invalid hub color');
           session.color = color;
+          session.colorName =
+            Object.entries(hubColorPalette).find(
+              ([, candidate]) =>
+                candidate.hex.toLowerCase() === color.toLowerCase()
+            )?.[0] || '';
+          session.lightRgb = tinycolor(color).toRgb();
           publish(session.hub);
         }, false),
+      getHubLightRgb: (uuid) => ({ ...getSession(uuid).lightRgb }),
     };
   }, [hubs, error, connecting, reportError, stop]);
 
@@ -446,3 +474,4 @@ export const useRemoveHub = hookFactory('removeHub');
 export const useDisconnectHub = hookFactory('disconnectHub');
 export const useShutdownHub = hookFactory('shutdownHub');
 export const useSetHubColor = hookFactory('setHubColor');
+export const useGetHubLightRgb = hookFactory('getHubLightRgb');
