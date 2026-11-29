@@ -16,7 +16,7 @@ import type { LightChanges } from '../leds';
 import type { PositionDriver } from '../position-motor';
 import makeServoDriver from '../servo-driver';
 import logger from '../../utils/logger';
-import { useHubs, useSetHubColor } from './useHubs';
+import { useGetHubLightRgb, useHubs, useSetHubColor } from './useHubs';
 import contextHook from './context-hook';
 import {
   motorCommand,
@@ -104,8 +104,11 @@ export function DevicesProvider({
 }>) {
   const hubs = useHubs();
   const setHubColor = useSetHubColor();
+  const getHubLightRgb = useGetHubLightRgb();
   const hubColorAction = useRef(setHubColor);
   hubColorAction.current = setHubColor;
+  const hubLightRgbAction = useRef(getHubLightRgb);
+  hubLightRgbAction.current = getHubLightRgb;
   const [devices, setDevices] = useState<DeviceMap>(() => new Map());
   const [error, setError] = useState<unknown>(null);
   const latest = useRef({ hubs, devices });
@@ -406,8 +409,9 @@ export function DevicesProvider({
             typeof device.rotateByDegrees === 'function',
         });
         if (device.type === CONSTS.DeviceType.HUB_LED) {
-          const { rgb } = lego.colorFromText(uuid);
-          const color = tinycolor(rgb).toHexString();
+          const color = tinycolor(
+            hubLightRgbAction.current(uuid)
+          ).toHexString();
           const capabilities = ledCapabilities(device.type, hub.type);
           if (!capabilities) throw new Error('Hub light is unavailable');
           entry.light = lightSelection(capabilities, null, { color });

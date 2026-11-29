@@ -442,6 +442,41 @@ test('startup and shared LED state preserve hub hue through brightness, off, pol
   assert.equal(hub.devices.LED.rgb.length, writes);
 });
 
+test('hub LEDs use the distinct color assigned to same-type connected hubs', async (t) => {
+  const view = await mount(t);
+  const first = fakeHub('assigned-color-first');
+  await act(() => view.api.addHub());
+  const firstColor = lego.colorFromText(first.uuid);
+  assert.deepEqual(first.devices.LED.rgb.at(-1), [
+    firstColor.ledRgb.r,
+    firstColor.ledRgb.g,
+    firstColor.ledRgb.b,
+  ]);
+
+  let collisionUuid: string | undefined;
+  for (let index = 0; index < 1000; index += 1) {
+    const candidate = `assigned-color-${index}`;
+    if (
+      candidate !== first.uuid &&
+      lego.colorFromText(candidate).name === firstColor.name
+    ) {
+      collisionUuid = candidate;
+      break;
+    }
+  }
+  assert.ok(collisionUuid);
+  const second = fakeHub(collisionUuid);
+  await act(() => view.api.addHub());
+  const secondColor = lego.colorFromText(second.uuid, [firstColor.name]);
+  assert.equal(present(view.api.hubs.get(second.uuid)).color, secondColor.hex);
+  assert.notEqual(secondColor.name, firstColor.name);
+  assert.deepEqual(second.devices.LED.rgb.at(-1), [
+    secondColor.ledRgb.r,
+    secondColor.ledRgb.g,
+    secondColor.ledRgb.b,
+  ]);
+});
+
 test('unknown palette lights stage choices and keep combined color/distance streaming', async (t) => {
   const view = await mount(t);
   const hub = fakeHub();

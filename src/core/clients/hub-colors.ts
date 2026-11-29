@@ -39,7 +39,10 @@ export function calibrateRGB(rgb: RgbColor, brightness = 100): RgbColor {
 }
 
 // Derive a stable calibrated hub color from arbitrary text.
-export function colorFromText(text: string): {
+export function colorFromText(
+  text: string,
+  unavailableColors: readonly string[] = []
+): {
   name: string;
   hex: string;
   rgb: RgbColor;
@@ -63,6 +66,10 @@ export function colorFromText(text: string): {
     return !excludedHues.some(([start, end]) => hue >= start && hue < end);
   });
   if (!colors.length) throw new Error('Hub colors must allow at least one hue');
+  const availableColors = colors.filter(
+    ([name]) => !unavailableColors.includes(name)
+  );
+  const selectableColors = availableColors.length ? availableColors : colors;
   if (
     !Number.isFinite(gamma) ||
     gamma <= 0 ||
@@ -78,7 +85,7 @@ export function colorFromText(text: string): {
       (value * 31 + (character.codePointAt(0) ?? 0)) % 4294967296,
     0
   );
-  const selected = colors[hash % colors.length];
+  const selected = selectableColors[hash % selectableColors.length];
   if (!selected) throw new Error('Hub colors must allow at least one hue');
   const [name, { hex, rgb }] = selected;
   const ledRgb = calibrateRGB(rgb);
