@@ -3,6 +3,7 @@ import { AppBar, Box, Toolbar, Typography } from '@mui/material';
 import FullscreenButton from './FullscreenButton';
 import HubList from './modules/hub/HubList';
 import ProjectActions from './modules/project/ProjectActions';
+import { LocaleSelector } from '../i18n';
 
 export default () => (
   <Box sx={{ flexShrink: 0 }}>
@@ -33,6 +34,7 @@ export default () => (
           }}
         >
           <ProjectActions />
+          <LocaleSelector />
           <FullscreenButton />
           <Box sx={{ minWidth: 0, maxWidth: '100%' }}>
             <HubList />

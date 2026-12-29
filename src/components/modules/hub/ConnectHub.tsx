@@ -27,6 +27,7 @@ import {
   useSetHubMenu,
 } from '../../../core/hooks';
 import type { HubInfo } from '../../../core/types';
+import { useI18n } from '../../../i18n';
 
 type ReplacementPrompt = {
   newUuid: string;
@@ -50,6 +51,7 @@ function inventorySummary(
 
 // Render hub connection and disconnected-hub replacement workflows.
 function ConnectHub() {
+  const { t } = useI18n();
   const add = useAddHub();
   const connecting = useConnectingHub();
   const hubs = useHubs();
@@ -146,14 +148,11 @@ function ConnectHub() {
   const connectedHub = replacement ? hubs.get(replacement.newUuid) : undefined;
   const matchDescription =
     availableCandidates.length > 1
-      ? 'Several disconnected hubs match this hub type and device layout. ' +
-        'Choose which one to replace.'
-      : `The connected hub matches ${
-          selectedHub?.name || selectedCandidate
-        } by type and attached devices on the same ports.`;
-  const replacementDetails =
-    ' The connected hub keeps its current name and ' +
-    'inherits the saved color.';
+      ? t('replaceMultipleHint')
+      : t('replacementMatch', {
+          name: selectedHub?.name || selectedCandidate,
+        });
+  const replacementDetails = t('replacementDetails');
 
   // Connect a hub and begin checking whether it replaces an offline hub.
   const connect = async () => {
@@ -214,11 +213,11 @@ function ConnectHub() {
     <>
       <Tooltip
         disableInteractive
-        title={connecting ? 'Connecting hub...' : 'Connect hub'}
+        title={t(connecting ? 'connectingHub' : 'connectHub')}
       >
         <span>
           <IconButton
-            aria-label={connecting ? 'Connecting hub...' : 'Connect hub'}
+            aria-label={t(connecting ? 'connectingHub' : 'connectHub')}
             aria-busy={connecting}
             disabled={connecting}
             onClick={connect}
@@ -252,7 +251,7 @@ function ConnectHub() {
         aria-describedby="replace-offline-hub-description"
       >
         <DialogTitle id="replace-offline-hub-title">
-          Replace disconnected hub?
+          {t('replaceDisconnectedHub')}
         </DialogTitle>
         <DialogContent>
           {replacementError && (
@@ -265,7 +264,7 @@ function ConnectHub() {
               select
               fullWidth
               autoFocus
-              label="Hub to replace"
+              label={t('hubToReplace')}
               value={selectedCandidate}
               disabled={replacementBusy}
               onChange={(event) => setSelectedCandidate(event.target.value)}
@@ -284,20 +283,20 @@ function ConnectHub() {
           </DialogContentText>
           {!connectedHub?.online && (
             <Alert severity="warning" sx={{ mt: 2 }}>
-              The new hub disconnected. Replacement is unavailable.
+              {t('newHubDisconnected')}
             </Alert>
           )}
         </DialogContent>
         <DialogActions>
           <Button disabled={replacementBusy} onClick={cancelReplacement}>
-            Cancel
+            {t('cancel')}
           </Button>
           <Button
             variant="contained"
             disabled={replacementBusy || !selectedHub || !connectedHub?.online}
             onClick={confirmReplacement}
           >
-            {replacementBusy ? 'Replacing...' : 'Replace hub'}
+            {t(replacementBusy ? 'replacing' : 'replaceHub')}
           </Button>
         </DialogActions>
       </Dialog>

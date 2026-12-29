@@ -47,6 +47,7 @@ import {
   readProjectFile,
 } from '../../../core/project-import';
 import { downloadProject } from '../../../core/project-export';
+import { useI18n } from '../../../i18n';
 
 const projectDialogSx = {
   '& .MuiButtonBase-root.Mui-focusVisible': {
@@ -73,6 +74,7 @@ type DialogExit = ProjectDialog | 'confirmation';
 
 // Render project save, open, import, and export workflows.
 function ProjectActions() {
+  const { t } = useI18n();
   const hubs = useHubs();
   const allControls = useAllControls();
   const snapshotProject = useProjectSnapshot();
@@ -343,10 +345,10 @@ function ProjectActions() {
         useFlexGap
         sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 0.5 }}
       >
-        <Tooltip title="Save project" describeChild disableInteractive>
+        <Tooltip title={t('saveProject')} describeChild disableInteractive>
           <span style={{ display: 'inline-flex' }}>
             <IconButton
-              aria-label="Save project"
+              aria-label={t('saveProject')}
               color="inherit"
               disabled={!hasSaveSource || projectBusy}
               onClick={(event) => {
@@ -360,9 +362,9 @@ function ProjectActions() {
             </IconButton>
           </span>
         </Tooltip>
-        <Tooltip title="Open project" describeChild disableInteractive>
+        <Tooltip title={t('openProject')} describeChild disableInteractive>
           <IconButton
-            aria-label="Open project"
+            aria-label={t('openProject')}
             color="inherit"
             disabled={projectBusy}
             onClick={(event) => openProjectList(event.currentTarget)}
@@ -371,13 +373,13 @@ function ProjectActions() {
           </IconButton>
         </Tooltip>
         <Tooltip
-          title="Download last saved version (.wcp.json)"
+          title={t('downloadSavedProject')}
           describeChild
           disableInteractive
         >
           <span style={{ display: 'inline-flex' }}>
             <IconButton
-              aria-label="Download saved project"
+              aria-label={t('downloadSavedProjectAria')}
               color="inherit"
               disabled={!activeLocalSave || projectBusy}
               onClick={downloadSavedProject}
@@ -404,16 +406,15 @@ function ProjectActions() {
         aria-labelledby="project-save-title"
       >
         <DialogTitle id="project-save-title" sx={{ color: 'text.primary' }}>
-          Save project
+          {t('saveProject')}
         </DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ color: 'text.secondary' }}>
-            Save every board and control in this browser. Live hardware state is
-            never saved.
+            {t('saveProjectDescription')}
           </DialogContentText>
           <TextField
             autoFocus
-            label="Project name"
+            label={t('projectName')}
             value={projectName}
             onChange={(event) => {
               setProjectName(event.target.value);
@@ -438,7 +439,7 @@ function ProjectActions() {
             disabled={projectBusy}
             onClick={closeProjectDialog}
           >
-            Cancel
+            {t('cancel')}
           </Button>
           <Button
             color="primary"
@@ -446,7 +447,7 @@ function ProjectActions() {
             disabled={!hasSaveSource || projectBusy}
             onClick={(event) => save(event.currentTarget)}
           >
-            Save
+            {t('save')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -461,12 +462,11 @@ function ProjectActions() {
         aria-labelledby="project-open-title"
       >
         <DialogTitle id="project-open-title" sx={{ color: 'text.primary' }}>
-          Open project
+          {t('openProject')}
         </DialogTitle>
         <DialogContent>
           <DialogContentText sx={{ color: 'text.secondary' }}>
-            Projects are stored only in this browser and origin. Controls for
-            disconnected devices remain visible but cannot operate them.
+            {t('openProjectDescription')}
           </DialogContentText>
           {projectError && (
             <DialogContentText role="alert" sx={{ mt: 1, color: 'error.dark' }}>
@@ -477,7 +477,7 @@ function ProjectActions() {
             ref={fileInput}
             type="file"
             accept={PROJECT_FILE_SUFFIX}
-            aria-label="Import project file"
+            aria-label={t('importProjectFile')}
             hidden
             onChange={(event) => {
               const file = event.currentTarget.files?.[0];
@@ -493,10 +493,10 @@ function ProjectActions() {
             disabled={projectBusy || readingImport}
             onClick={() => fileInput.current?.click()}
           >
-            Import project
+            {t('importProject')}
           </Button>
           {savedProjects.length ? (
-            <List aria-label="Saved projects">
+            <List aria-label={t('savedProjects')}>
               {savedProjects.map((item) => (
                 <ListItemButton
                   key={item.id}
@@ -527,7 +527,7 @@ function ProjectActions() {
                 >
                   <ListItemText
                     primary={item.name}
-                    secondary={item.error || 'Saved in this browser'}
+                    secondary={item.error || t('savedInThisBrowser')}
                   />
                 </ListItemButton>
               ))}
@@ -535,7 +535,7 @@ function ProjectActions() {
           ) : (
             !projectError && (
               <DialogContentText color="text.secondary" sx={{ mt: 2 }}>
-                No saved projects yet.
+                {t('noSavedProjects')}
               </DialogContentText>
             )
           )}
@@ -546,7 +546,7 @@ function ProjectActions() {
             disabled={projectBusy || readingImport}
             onClick={closeProjectDialog}
           >
-            Close
+            {t('close')}
           </Button>
         </DialogActions>
       </Dialog>
@@ -581,7 +581,7 @@ function ProjectActions() {
             disabled={projectBusy}
             onClick={closeConfirmation}
           >
-            Cancel
+            {t('cancel')}
           </Button>
           <Button
             color="primary"

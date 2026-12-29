@@ -34,6 +34,7 @@ import {
 } from '../../core/hooks';
 import errorMessage from '../../utils/error-message';
 import Grid from '../modules/board/Grid';
+import { useI18n } from '../../i18n';
 
 const colorOptions = [
   undefined,
@@ -42,6 +43,7 @@ const colorOptions = [
 
 // Render the main board workspace and its project controls.
 function Main() {
+  const { t } = useI18n();
   const boards = useBoards();
   const selected = useSelectedBoardId();
   const active = useActiveBoards();
@@ -123,7 +125,7 @@ function Main() {
         <Toolbar disableGutters variant="dense">
           <Box
             role="tablist"
-            aria-label="Boards"
+            aria-label={t('boards')}
             sx={{
               display: 'flex',
               flex: '0 1 auto',
@@ -213,8 +215,8 @@ function Main() {
                       {active.has(item.id) && (
                         <GraphicEq
                           role="img"
-                          aria-label="Motor commanded to run"
-                          titleAccess="Motor commanded to run"
+                          aria-label={t('motorRunning')}
+                          titleAccess={t('motorRunning')}
                           fontSize="small"
                         />
                       )}
@@ -222,11 +224,11 @@ function Main() {
                   </ButtonBase>
                   <Box sx={{ width: 30, flexShrink: 0 }}>
                     {isSelected && (
-                      <Tooltip title="Board settings">
+                      <Tooltip title={t('boardSettings')}>
                         <IconButton
                           size="small"
                           sx={{ width: '100%' }}
-                          aria-label={`Settings for ${item.name}`}
+                          aria-label={t('settingsFor', { name: item.name })}
                           onClick={(event) => openSettings(event.currentTarget)}
                         >
                           <Settings fontSize="small" />
@@ -238,9 +240,9 @@ function Main() {
               );
             })}
           </Box>
-          <Tooltip title="Add board">
+          <Tooltip title={t('addBoard')}>
             <IconButton
-              aria-label="Add board"
+              aria-label={t('addBoard')}
               color="inherit"
               onClick={add}
               sx={{ flexShrink: 0 }}
@@ -270,14 +272,13 @@ function Main() {
         aria-labelledby="board-dialog-title"
       >
         <DialogTitle id="board-dialog-title">
-          {dialog === 'settings' && 'Board settings'}
-          {dialog === 'remove' && 'Remove board?'}
+          {dialog === 'settings' && t('boardSettings')}
+          {dialog === 'remove' && t('removeBoardQuestion')}
         </DialogTitle>
         <DialogContent>
           {dialog === 'remove' ? (
             <DialogContentText>
-              Remove {board.name} and its controls? Motors bound to these
-              controls will be stopped. {error}
+              {t('removeBoardDescription', { board: board.name })} {error}
             </DialogContentText>
           ) : (
             <>
@@ -289,7 +290,7 @@ function Main() {
                     color: 'text.primary',
                   },
                 }}
-                label="Board name"
+                label={t('boardName')}
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 error={Boolean(error)}
@@ -299,7 +300,7 @@ function Main() {
               />
               {dialog === 'settings' && (
                 <FormControl sx={{ mt: 2 }}>
-                  <FormLabel id="board-color-label">Tab color</FormLabel>
+                  <FormLabel id="board-color-label">{t('tabColor')}</FormLabel>
                   <Stack
                     role="group"
                     aria-labelledby="board-color-label"
@@ -309,7 +310,9 @@ function Main() {
                   >
                     {colorOptions.map((key) => {
                       const swatch = key ? boardTabColors[key] : undefined;
-                      const label = key ? BOARD_COLORS[key].label : 'Default';
+                      const label = key
+                        ? BOARD_COLORS[key].label
+                        : t('default');
                       return (
                         <Button
                           key={label}
@@ -356,7 +359,7 @@ function Main() {
                 else void removeSelected();
               }}
             >
-              Remove board
+              {t('removeBoard')}
             </Button>
           )}
           <Button
@@ -364,7 +367,7 @@ function Main() {
             disabled={busy}
             onClick={() => setDialog(null)}
           >
-            Cancel
+            {t('cancel')}
           </Button>
           {dialog === 'remove' ? (
             <Button
@@ -374,11 +377,11 @@ function Main() {
                 void removeSelected();
               }}
             >
-              Remove
+              {t('remove')}
             </Button>
           ) : (
             <Button variant="contained" onClick={save}>
-              Save
+              {t('save')}
             </Button>
           )}
         </DialogActions>

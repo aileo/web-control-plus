@@ -12,6 +12,7 @@ import {
 import { useHub, useRenameHub } from '../../core/hooks';
 import type { DialogBusyProps } from '../types';
 import useModalAction from '../../core/hooks/useModalAction';
+import { useI18n } from '../../i18n';
 
 // Render and manage the selected hub's configuration.
 function HubConfig({
@@ -21,6 +22,7 @@ function HubConfig({
 }: DialogBusyProps & {
   uuid: string;
 }) {
+  const { t } = useI18n();
   const hub = useHub(uuid);
   const rename = useRenameHub();
   const { close, error, run } = useModalAction(onBusyChange);
@@ -32,35 +34,37 @@ function HubConfig({
   };
   return (
     <Box component="form" onSubmit={save}>
-      <DialogTitle id="control-dialog-title">Hub settings</DialogTitle>
+      <DialogTitle id="control-dialog-title">{t('hubSettings')}</DialogTitle>
       <DialogContent
         dividers
         sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}
       >
         {error && <Alert severity="error">{error}</Alert>}
         {!hub?.online && (
-          <Alert severity="warning">This hub is disconnected.</Alert>
+          <Alert severity="warning">{t('hubDisconnected')}</Alert>
         )}
         <TextField
           autoFocus
-          label="Name"
+          label={t('hubName')}
           value={name}
           required
           disabled={busy || !hub?.online}
           onChange={(event) => setName(event.target.value)}
           slotProps={{ htmlInput: { maxLength: 14 } }}
         />
-        <Typography variant="caption">Address: {hub?.mac ?? uuid}</Typography>
         <Typography variant="caption">
-          Firmware: {hub?.system.firmware ?? 'Unavailable'}
+          {t('address')}: {hub?.mac ?? uuid}
+        </Typography>
+        <Typography variant="caption">
+          {t('firmware')}: {hub?.system.firmware ?? t('unavailable')}
         </Typography>
       </DialogContent>
       <DialogActions>
         <Button color="inherit" disabled={busy} onClick={close}>
-          Cancel
+          {t('cancel')}
         </Button>
         <Button type="submit" disabled={busy || !hub?.online}>
-          Save
+          {t('save')}
         </Button>
       </DialogActions>
     </Box>
