@@ -3,9 +3,11 @@ import { AppBar, Toolbar, Stack, Link, Button } from '@mui/material';
 import StopCircle from '@mui/icons-material/StopCircle';
 import { useOpenModal, usePostMessage, useStopAll } from '../core/hooks';
 import errorMessage from '../utils/error-message';
+import { useI18n } from '../i18n';
 
 // Render the footer links, help action, and stop-all control.
 function Footer() {
+  const { t } = useI18n();
   const openModal = useOpenModal();
   const stop = useStopAll();
   const postMessage = usePostMessage();
@@ -39,18 +41,18 @@ function Footer() {
             ).toString()}
             alt=""
           />
-          <span>View on github :</span>
+          <span>{t('viewOnGithub')}</span>
           <Link
             color="inherit"
             href="https://github.com/aileo/web-control-plus"
           >
-            Sources
+            {t('sources')}
           </Link>
           <Link
             color="inherit"
             href="https://github.com/aileo/web-control-plus/issues"
           >
-            Issues
+            {t('issues')}
           </Link>
           <Button
             type="button"
@@ -67,7 +69,7 @@ function Footer() {
               textTransform: 'none',
             }}
           >
-            Help
+            {t('help')}
           </Button>
           <Button
             variant="contained"
@@ -79,7 +81,7 @@ function Footer() {
               );
             }}
           >
-            Stop all motors
+            {t('stopAll')}
           </Button>
         </Stack>
       </Toolbar>

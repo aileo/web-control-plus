@@ -1,16 +1,18 @@
 import React from 'react';
 import { Alert, Box } from '@mui/material';
 import { useDismissMessage, useToastMessages } from '../core/hooks/useToast';
+import { useI18n } from '../i18n';
 
 // Render the live notification region and its dismissible toasts.
 export default function ToastViewport() {
   const messages = useToastMessages();
   const dismiss = useDismissMessage();
+  const { t } = useI18n();
 
   return (
     <Box
       component="section"
-      aria-label="Notifications"
+      aria-label={t('notifications')}
       aria-live="polite"
       aria-relevant="additions"
       sx={{

@@ -170,6 +170,10 @@ export function createSourceLoader({
             __esModule: true,
           };
         }
+        if (id.startsWith('.') && id.endsWith('.json')) {
+          const jsonPath = resolve(dirname(file), id);
+          return JSON.parse(readFileSync(jsonPath, 'utf8')) as unknown;
+        }
         if (id.startsWith('.'))
           return evaluateSource(resolve(dirname(file), id));
         // External libraries resolve in Node so VM components share React.

@@ -30,9 +30,11 @@ import {
 import Device from '../device/Device';
 import HubButton from './HubButton';
 import errorMessage from '../../../utils/error-message';
+import { useI18n } from '../../../i18n';
 
 // Render one hub's status, devices, and available hub actions.
 function Hub({ uuid }: { uuid: string }) {
+  const { t } = useI18n();
   const hub = useHub(uuid);
   const disconnect = useDisconnectHub();
   const shutdown = useShutdownHub();
@@ -124,28 +126,28 @@ function Hub({ uuid }: { uuid: string }) {
   );
   const hubActions = [
     {
-      name: 'Configure hub',
+      name: t('configureHub'),
       icon: Build,
       run: configure,
       disabled: !online,
       color: 'primary',
     },
     {
-      name: 'Disconnect hub',
+      name: t('disconnectHub'),
       icon: LinkOff,
       run: () => runAction(disconnect),
       disabled: !online,
       color: 'warning',
     },
     {
-      name: 'Shutdown hub',
+      name: t('shutdownHub'),
       icon: PowerSettingsNew,
       run: () => runAction(shutdown),
       disabled: !online,
       color: 'error',
     },
     {
-      name: 'Remove hub',
+      name: t('removeHub'),
       icon: DeleteForever,
       run: () => runAction(remove),
       disabled: online,
@@ -163,7 +165,7 @@ function Hub({ uuid }: { uuid: string }) {
     <Box sx={{ flexShrink: 0 }}>
       <Tooltip
         disableInteractive
-        title={open ? '' : `${label} - ${online ? 'Online' : 'Offline'}`}
+        title={open ? '' : `${label} - ${t(online ? 'online' : 'offline')}`}
       >
         <span>
           <HubButton
@@ -171,7 +173,7 @@ function Hub({ uuid }: { uuid: string }) {
             ref={trigger}
             color="inherit"
             id={`${id}-button`}
-            aria-label={`${label} actions`}
+            aria-label={`${label} ${t('hubActionAria')}`}
             aria-haspopup="dialog"
             aria-controls={open ? `${id}-panel` : undefined}
             aria-expanded={open ? 'true' : undefined}
@@ -233,15 +235,15 @@ function Hub({ uuid }: { uuid: string }) {
             noWrap
             sx={{ flexShrink: 0 }}
           >
-            {online ? 'Online' : 'Offline'}
+            {t(online ? 'online' : 'offline')}
             {system?.batteryLevel != null &&
-              ` - Battery ${system.batteryLevel}%`}
+              ` - ${t('battery')} ${system.batteryLevel}%`}
           </Typography>
         </Box>
         <Divider />
         <Box
           role="group"
-          aria-label="Hub actions"
+          aria-label={t('hubActions')}
           sx={{
             display: 'flex',
             justifyContent: 'space-around',
@@ -305,7 +307,7 @@ function Hub({ uuid }: { uuid: string }) {
             sx={{ px: 2, pt: 0.5 }}
             id={`${id}-devices`}
           >
-            Devices
+            {t('devices')}
           </Typography>
           <List
             dense

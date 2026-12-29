@@ -31,18 +31,17 @@ import HubButton from '../hub/HubButton';
 import InstructionStep from './InstructionStep';
 import BoardHelp from './BoardHelp';
 import type { BoardRef } from '../../types';
-
-const steps = [
-  'Connect your hub. Use the yellow button in the top bar, or here.',
-  'Open a hub menu: use its colored button in the top bar, or here.' +
-    ' Choose a device.',
-  'Pick a control, then a tile size.',
-  'Drag the handles to move or resize your tiles.',
-];
-const sessionNote = 'Your controls last until you refresh this page.';
+import { useI18n } from '../../../i18n';
 
 // Render dismissible instructions for the current board.
 function BoardInstructions({ boardRef }: { boardRef: BoardRef }) {
+  const { t } = useI18n();
+  const steps = [
+    t('instructionStep1'),
+    t('instructionStep2'),
+    t('instructionStep3'),
+    t('instructionStep4'),
+  ];
   const { x, y, w, h } = INSTRUCTIONS_TILE;
   const visible = useBoardInstructions();
   const dismiss = useDismissInstructions();
@@ -69,7 +68,7 @@ function BoardInstructions({ boardRef }: { boardRef: BoardRef }) {
   };
   const remember = (
     <FormControlLabel
-      label="Do not show again"
+      label={t('doNotShowAgain')}
       sx={{ m: 0, alignSelf: 'flex-start', minHeight: 32 }}
       slotProps={{ typography: { variant: 'caption' } }}
       control={
@@ -113,7 +112,7 @@ function BoardInstructions({ boardRef }: { boardRef: BoardRef }) {
             variant="h6"
             sx={{ color: 'info.main', fontWeight: 800 }}
           >
-            How it works
+            {t('howItWorks')}
           </Typography>
           <Box
             component="ol"
@@ -152,7 +151,9 @@ function BoardInstructions({ boardRef }: { boardRef: BoardRef }) {
                             ? { element, uuid: latestHub.uuid }
                             : null;
                         }}
-                        aria-label={`Open ${hubLabel} hub menu`}
+                        aria-label={t('openHubMenu', {
+                          name: hubLabel || latestHub.uuid,
+                        })}
                         aria-haspopup="dialog"
                         aria-expanded={hubMenu === latestHub.uuid}
                         onClick={() => setHubMenu(latestHub.uuid)}
@@ -164,7 +165,7 @@ function BoardInstructions({ boardRef }: { boardRef: BoardRef }) {
             ))}
           </Box>
           <Typography component="span" variant="caption">
-            {sessionNote}
+            {t('sessionNote')}
           </Typography>
           {remember}
           {preference.error && (
@@ -176,15 +177,15 @@ function BoardInstructions({ boardRef }: { boardRef: BoardRef }) {
             <Button
               id="board-more-help"
               color="inherit"
-              aria-label="How to use this board"
+              aria-label={t('howToUseBoard')}
               onClick={() =>
                 openModal('boardHelp', { returnFocusId: 'board-more-help' })
               }
             >
-              More help
+              {t('moreHelp')}
             </Button>
             <Button color="inherit" variant="outlined" onClick={hide}>
-              Dismiss tile
+              {t('dismissTile')}
             </Button>
           </Box>
         </Box>
@@ -215,7 +216,7 @@ function BoardInstructions({ boardRef }: { boardRef: BoardRef }) {
           },
         }}
       >
-        <DialogTitle id="board-help-title">How it works</DialogTitle>
+        <DialogTitle id="board-help-title">{t('howItWorks')}</DialogTitle>
         <DialogContent dividers>
           <BoardHelp />
         </DialogContent>
