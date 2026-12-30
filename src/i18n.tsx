@@ -7,7 +7,7 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { MenuItem, TextField } from '@mui/material';
+import { MenuItem, Select } from '@mui/material';
 import en from './locales/en.json';
 import fr from './locales/fr.json';
 import {
@@ -118,31 +118,68 @@ export function translateControlLabel(label: string): string {
   return LOCALE_REGISTRY[locale].messages[key] ?? en[key];
 }
 
+function LocaleFlag({ code }: { code: Locale }) {
+  return (
+    <svg
+      aria-hidden="true"
+      width="24"
+      height="16"
+      viewBox="0 0 60 40"
+      style={{ verticalAlign: 'middle' }}
+    >
+      {code === 'fr' ? (
+        <>
+          <rect width="20" height="40" fill="#002395" />
+          <rect x="20" width="20" height="40" fill="#fff" />
+          <rect x="40" width="20" height="40" fill="#ed2939" />
+        </>
+      ) : (
+        <>
+          <rect width="60" height="40" fill="#012169" />
+          <path d="M0 0L60 40M60 0L0 40" stroke="#fff" strokeWidth="8" />
+          <path d="M0 0L60 40M60 0L0 40" stroke="#c8102e" strokeWidth="3" />
+          <path d="M30 0V40M0 20H60" stroke="#fff" strokeWidth="12" />
+          <path d="M30 0V40M0 20H60" stroke="#c8102e" strokeWidth="7" />
+        </>
+      )}
+    </svg>
+  );
+}
+
 export function LocaleSelector() {
   const { locale, setLocale, t } = useI18n();
   return (
-    <TextField
-      select
-      size="small"
-      label={t('language')}
+    <Select<Locale>
+      variant="standard"
+      disableUnderline
       value={locale}
-      onChange={(event) => setLocale(event.target.value as Locale)}
-      sx={{
-        minWidth: 112,
-        '& .MuiInputLabel-root': { color: 'inherit' },
-        '& .MuiOutlinedInput-notchedOutline': {
-          borderColor: 'currentColor',
-        },
+      onChange={(event) => setLocale(event.target.value)}
+      renderValue={(code) => <LocaleFlag code={code} />}
+      SelectDisplayProps={{
+        'aria-label': `${t('language')}: ${t(LOCALE_REGISTRY[locale].labelKey)}`,
       }}
-      slotProps={{
-        inputLabel: { shrink: true },
+      sx={{
+        '& .MuiSelect-select.MuiSelect-select': {
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          minWidth: 40,
+          minHeight: 40,
+          padding: 0,
+        },
+        '& .MuiSelect-icon': { display: 'none' },
+        '& .MuiSelect-select:focus-visible': {
+          outline: '2px solid currentColor',
+          outlineOffset: '-2px',
+        },
       }}
     >
       {(Object.keys(LOCALE_REGISTRY) as Locale[]).map((code) => (
-        <MenuItem key={code} value={code}>
+        <MenuItem key={code} value={code} sx={{ gap: 0.75 }}>
+          <LocaleFlag code={code} />
           {t(LOCALE_REGISTRY[code].labelKey)}
         </MenuItem>
       ))}
-    </TextField>
+    </Select>
   );
 }

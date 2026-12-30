@@ -3,7 +3,7 @@ import { AppBar, Box, Toolbar, Typography } from '@mui/material';
 import FullscreenButton from './FullscreenButton';
 import HubList from './modules/hub/HubList';
 import ProjectActions from './modules/project/ProjectActions';
-import { LocaleSelector } from '../i18n';
+import CreateProgramButton from './modules/board/CreateProgramButton';
 
 export default () => (
   <Box sx={{ flexShrink: 0 }}>
@@ -18,7 +18,7 @@ export default () => (
         <Typography
           variant="h6"
           component="div"
-          sx={{ flex: '1 1 160px', minWidth: 0 }}
+          sx={{ flex: '0 1 auto', minWidth: 0 }}
         >
           WEB Control Plus
         </Typography>
@@ -34,7 +34,7 @@ export default () => (
           }}
         >
           <ProjectActions />
-          <LocaleSelector />
+          <CreateProgramButton />
           <FullscreenButton />
           <Box sx={{ minWidth: 0, maxWidth: '100%' }}>
             <HubList />

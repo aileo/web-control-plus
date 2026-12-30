@@ -9,6 +9,7 @@ export type DeviceEntry = {
   port: string;
   modes: Set<number>;
   requestedModes: Set<number>;
+  servoModes: Set<number>;
   connectionId: number;
   commandVersion: number;
   motorActive: boolean;
@@ -17,6 +18,7 @@ export type DeviceEntry = {
     color: (event: { color: number }) => void;
     colorAndDistance: (event: { color: number; distance: number }) => void;
     tilt: (event: { x: number; y: number; z: number }) => void;
+    rotate: (event: { degrees: number }) => void;
   };
   light?: LightSelection;
   lightPending: number;

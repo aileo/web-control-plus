@@ -43,6 +43,12 @@ type DeviceLifecycle = {
 type DeviceContextValue = {
   devices: DeviceMap;
   error: unknown;
+  watchTelemetry: (
+    uuid: string,
+    port: string,
+    connectionId: number,
+    listener: (events: DeviceEvents) => void
+  ) => () => void;
   restoreProjectDevices: (
     projectDevices: readonly ProjectDevice[]
   ) => () => void;
@@ -118,6 +124,12 @@ export function DevicesProvider({
     sessions: new Map(),
   });
   const nextConnection = useRef(0);
+  const telemetry = useRef(
+    new Map<
+      number,
+      { last: DeviceEvents; listeners: Set<(events: DeviceEvents) => void> }
+    >()
+  );
 
   // Record and log device failures while the provider remains mounted.
   const reportError = useCallback((cause: unknown) => {
@@ -203,6 +215,7 @@ export function DevicesProvider({
       entry: DeviceEntry,
       cleanSubscriptions: boolean
     ) => {
+      telemetry.current.delete(entry.connectionId);
       if (entry.listeners) {
         entry.device.removeListener('distance', entry.listeners.distance);
         entry.device.removeListener('color', entry.listeners.color);
@@ -211,6 +224,7 @@ export function DevicesProvider({
           entry.listeners.colorAndDistance
         );
         entry.device.removeListener('tilt', entry.listeners.tilt);
+        entry.device.removeListener('rotate', entry.listeners.rotate);
       }
       if (cleanSubscriptions) {
         if (
@@ -334,6 +348,7 @@ export function DevicesProvider({
           port,
           modes: new Set(),
           requestedModes: new Set(),
+          servoModes: new Set(),
           connectionId: nextConnection.current,
           commandVersion: 0,
           motorActive: false,
@@ -344,9 +359,16 @@ export function DevicesProvider({
           brightnessIntent: null,
           pendingOperation: null,
         };
+        const observed = {
+          last: {} as DeviceEvents,
+          listeners: new Set<(events: DeviceEvents) => void>(),
+        };
+        telemetry.current.set(entry.connectionId, observed);
         // Publish sensor events only for the current device connection.
         const record = (events: DeviceEvents): void => {
           if (!isCurrent() || session.entries.get(port) !== entry) return;
+          observed.last = { ...observed.last, ...events };
+          observed.listeners.forEach((listener) => listener(events));
           updateDevice(uuid, port, (previous) =>
             previous
               ? { ...previous, events: { ...previous.events, ...events } }
@@ -359,6 +381,7 @@ export function DevicesProvider({
           colorAndDistance: ({ color, distance }) =>
             record({ color: [color], distance: [distance] }),
           tilt: ({ x, y, z }) => record({ tilt: [x, y, z] }),
+          rotate: ({ degrees }) => record({ rotation: [degrees] }),
         };
         if (!systemTypes.includes(device.type)) device.autoSubscribe = false;
         if (entry.listeners) {
@@ -366,6 +389,7 @@ export function DevicesProvider({
           device.on('color', entry.listeners.color);
           device.on('colorAndDistance', entry.listeners.colorAndDistance);
           device.on('tilt', entry.listeners.tilt);
+          device.on('rotate', entry.listeners.rotate);
         }
         session.entries.set(port, entry);
         const positionDriver = positionDriverFactory?.(hub, device);
@@ -382,6 +406,7 @@ export function DevicesProvider({
           },
           (mode) => {
             entry.modes.add(mode);
+            entry.servoModes.add(mode);
           }
         );
         updateDevice(uuid, port, () => ({
@@ -543,6 +568,7 @@ export function DevicesProvider({
       | 'setSpeed'
       | 'setLight'
       | 'isDeviceCurrent'
+      | 'watchTelemetry'
       | 'subscribe'
       | 'unsubscribe'
     >
@@ -609,6 +635,23 @@ export function DevicesProvider({
         session.hub.getDeviceAtPort(port) === entry.device
       );
     }
+
+    const watchTelemetry: DeviceContextValue['watchTelemetry'] = (
+      uuid,
+      port,
+      connectionId,
+      listener
+    ) => {
+      if (!isDeviceCurrent(uuid, port, connectionId))
+        throw new Error('Device disconnected');
+      const observed = telemetry.current.get(connectionId);
+      if (!observed) throw new Error('Device telemetry is unavailable');
+      observed.listeners.add(listener);
+      listener(observed.last);
+      return () => {
+        observed.listeners.delete(listener);
+      };
+    };
 
     // Run a device action after validating the current session and entry.
     async function execute<T>(
@@ -750,8 +793,12 @@ export function DevicesProvider({
               )
                 entry.light = { ...entry.light, on: null };
             } else {
-              await unsubscribeDeviceMode(hub, device, mode);
-              entry.modes.delete(mode);
+              if (!entry.servoModes.has(mode)) {
+                await unsubscribeDeviceMode(hub, device, mode);
+                entry.modes.delete(mode);
+                const observed = telemetry.current.get(entry.connectionId);
+                if (observed) observed.last = {};
+              }
               entry.requestedModes.delete(mode);
             }
             if (isCurrent()) publishLight(session, entry);
@@ -796,6 +843,7 @@ export function DevicesProvider({
       setSpeed,
       setLight,
       isDeviceCurrent,
+      watchTelemetry,
       subscribe,
       unsubscribe: unsubscribeDevice,
     };
@@ -841,3 +889,4 @@ export const useSetDeviceLight = hookFactory('setLight');
 export const useSubscribeDevice = hookFactory('subscribe');
 export const useUnsubscribeDevice = hookFactory('unsubscribe');
 export const useIsDeviceCurrent = hookFactory('isDeviceCurrent');
+export const useWatchDeviceTelemetry = hookFactory('watchTelemetry');

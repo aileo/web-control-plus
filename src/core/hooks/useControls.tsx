@@ -15,6 +15,7 @@ import {
   isLightControlType,
   motorDirection,
   motorPositionCapabilities,
+  normalizeShortcutKey,
   stepAngleRange,
   supportsServo,
   supportsStep,
@@ -26,6 +27,12 @@ import {
   isSupportedSize,
 } from '../control-layout';
 import { hasSameHubSignature } from '../hub-replacement';
+import type { ProgramTile } from '../program';
+import {
+  programReferences,
+  runProgram,
+  type ProgramTarget,
+} from '../program-runtime';
 import { isBoardColor, type BoardColor } from '../board-colors';
 import type {
   BoardOccupant,
@@ -55,6 +62,8 @@ import {
   useHubs,
   useCommitOfflineHubReplacement,
   useRestoreProjectHubs,
+  useWatchHubSystem,
+  useIsHubCurrent,
 } from './useHubs';
 import useHelpPreference from './useHelpPreference';
 import {
@@ -66,8 +75,13 @@ import {
   useSetDeviceLight,
   useSubscribeDevice,
   useUnsubscribeDevice,
+  useWatchDeviceTelemetry,
 } from './useDevices';
-import { useControlKeyboard, type KeyPressEntry } from './useControlKeyboard';
+import {
+  canHandleKeyboardShortcut,
+  useControlKeyboard,
+  type KeyPressEntry,
+} from './useControlKeyboard';
 
 type DeviceMap = Map<string, Map<string, DeviceInfo>>;
 // Collect the persisted hub and device details for project snapshots.
@@ -182,6 +196,17 @@ type ControlContextValue = {
   removeBoard: (id: string) => Promise<void>;
   replaceOfflineHub: (oldUuid: string, newUuid: string) => Promise<void>;
   stopAll: () => Promise<void>;
+  programs: ProgramTile[];
+  programStates: Map<string, { running: boolean; error?: string }>;
+  addProgram: (title?: string) => ProgramTile;
+  updateProgram: (
+    id: string,
+    title: string,
+    workspace: Record<string, unknown>
+  ) => void;
+  removeProgram: (id: string) => Promise<void>;
+  startProgram: (id: string) => Promise<void>;
+  stopProgram: (id: string) => Promise<void>;
   snapshotProject: (name: string) => ProjectSnapshot;
   restoreProject: (
     snapshot: ProjectSnapshot,
@@ -301,10 +326,32 @@ export function ControlsProvider({ children }: PropsWithChildren) {
   const setDeviceLight = useSetDeviceLight();
   const subscribe = useSubscribeDevice();
   const unsubscribe = useUnsubscribeDevice();
+  const watchTelemetry = useWatchDeviceTelemetry();
+  const watchHubSystem = useWatchHubSystem();
+  const isHubCurrent = useIsHubCurrent();
   const isCurrent = useIsDeviceCurrent();
   const [controls, setControls] = useState<Map<string, Control>>(
     () => new Map()
   );
+  const [programs, setPrograms] = useState<ProgramTile[]>([]);
+  const programsRef = useRef(programs);
+  const [programStates, setProgramStates] = useState<
+    Map<string, { running: boolean; error?: string }>
+  >(() => new Map());
+  const programRuns = useRef(
+    new Map<
+      string,
+      {
+        controller: AbortController;
+        targets: Map<string, ControlTarget>;
+        references: ControlTarget[];
+        hubReferences: Array<{ uuid: string; connectionOrder: number }>;
+        sensors: SensorTarget[];
+        stopping?: Promise<void>;
+      }
+    >()
+  );
+  const programSerial = useRef(0);
   const [boards, setBoards] = useState<Board[]>([
     { id: 'board-1', name: 'Board 1', controlIds: [] },
   ]);
@@ -371,8 +418,17 @@ export function ControlsProvider({ children }: PropsWithChildren) {
     return new Map([...controls].filter(([id]) => ids.has(id)));
   }, [boards, controls, selectedBoardId]);
   const occupancy = useMemo(
-    () => boardOccupancy(selectedControls, instructions),
-    [selectedControls, instructions]
+    () =>
+      boardOccupancy(
+        new Map<string, BoardOccupant>([
+          ...selectedControls,
+          ...programs
+            .filter((program) => program.boardId === selectedBoardId)
+            .map((program): [string, BoardOccupant] => [program.id, program]),
+        ]),
+        instructions
+      ),
+    [selectedControls, instructions, programs, selectedBoardId]
   );
   // Select the current controls assigned to a board.
   const controlsForBoard = useCallback((id: string) => {
@@ -383,6 +439,19 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       [...records.current].filter(([controlId]) => ids.has(controlId))
     );
   }, []);
+  const occupancyForBoard = useCallback(
+    (id: string) =>
+      boardOccupancy(
+        new Map<string, BoardOccupant>([
+          ...controlsForBoard(id),
+          ...programsRef.current
+            .filter((program) => program.boardId === id)
+            .map((program): [string, BoardOccupant] => [program.id, program]),
+        ]),
+        latest.current.instructions
+      ),
+    [controlsForBoard]
+  );
   // Update board state and its synchronous reference together.
   const updateBoards = useCallback((next: Board[]) => {
     boardsRef.current = next;
@@ -396,7 +465,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         boardsRef.current,
         selectedRef.current,
         [...records.current.values()],
-        projectHardware(hubs, devices)
+        projectHardware(hubs, devices),
+        programsRef.current
       ),
     [devices, hubs]
   );
@@ -411,7 +481,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         boards,
         selectedBoardId,
         [...controls.values()],
-        projectHardware(hubs, devices)
+        projectHardware(hubs, devices),
+        programs
       )
     ) !== projectBaseline;
 
@@ -527,7 +598,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       target: ControlTarget,
       speed: number,
       owner?: object,
-      force = false
+      force = false,
+      guard: (() => boolean) | undefined = undefined
     ): Promise<void | undefined> => {
       const { current } = life;
       const key = connectionKey(target);
@@ -568,7 +640,12 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           const stopped = await positionStop;
           if (stopped) throw stopped.cause;
         }
-        if (!current.mounted || current.tickets.get(key) !== ticket) return;
+        if (
+          !current.mounted ||
+          current.tickets.get(key) !== ticket ||
+          (guard && !guard())
+        )
+          return;
         if (!targetIsCurrent(target)) throw new Error('Motor disconnected');
         const speedCommand = setDeviceSpeed(
           target.uuid,
@@ -694,9 +771,20 @@ export function ControlsProvider({ children }: PropsWithChildren) {
   const desiredSignature = JSON.stringify([...desired.keys()].sort());
   const desiredRef = useRef(desired);
   desiredRef.current = desired;
+  const syncProgramSubscriptions = useCallback(() => {
+    const next = new Map(desiredRef.current);
+    programRuns.current.forEach((run) => {
+      if (!run.controller.signal.aborted) {
+        run.sensors.forEach((sensor) =>
+          next.set(subscriptionKey(sensor), sensor)
+        );
+      }
+    });
+    life.current.desired = next;
+    reconcile(life.current);
+  }, [reconcile]);
   useEffect(() => {
     const { current } = life;
-    current.desired = desiredRef.current;
     current.activeMotors.forEach((target, key) => {
       if (!targetIsCurrent(target)) current.activeMotors.delete(key);
     });
@@ -707,8 +795,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         if (owned.state === 'cleanup-failed') owned.reset = true;
       });
     }
-    reconcile(current);
-  }, [desiredSignature, retry, reconcile, targetIsCurrent]);
+    syncProgramSubscriptions();
+  }, [desiredSignature, retry, syncProgramSubscriptions, targetIsCurrent]);
 
   useEffect(() => {
     life.current.positionMotors.forEach(({ target, motor }, key) => {
@@ -842,13 +930,10 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         throw new Error('Unsupported control size');
       if (
         !canPlace(
-          boardOccupancy(
-            controlsForBoard(
-              boardsRef.current.find((board) =>
-                board.controlIds.includes(control.id)
-              )?.id ?? selectedRef.current
-            ),
-            latest.current.instructions
+          occupancyForBoard(
+            boardsRef.current.find((board) =>
+              board.controlIds.includes(control.id)
+            )?.id ?? selectedRef.current
           ),
           control,
           excludeId
@@ -1283,10 +1368,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
             throw new Error('Unsupported control size');
           getTarget(input);
           const position = findSpace(
-            boardOccupancy(
-              controlsForBoard(selectedRef.current),
-              latest.current.instructions
-            ),
+            occupancyForBoard(selectedRef.current),
             size
           );
           if (!position)
@@ -1468,6 +1550,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
   }, [
     commit,
     controlsForBoard,
+    occupancyForBoard,
     queueSpeed,
     report,
     removeOfflineHubDevices,
@@ -1488,26 +1571,499 @@ export function ControlsProvider({ children }: PropsWithChildren) {
     targetIsCurrent,
   });
 
-  // Release keyboard actions and stop every active motor.
+  const stopProgram = useCallback(
+    (id: string, reason?: string): Promise<void> => {
+      const run = programRuns.current.get(id);
+      if (!run) return Promise.resolve();
+      if (run.stopping) return run.stopping;
+      run.controller.abort();
+      run.stopping = (async () => {
+        const results = await Promise.allSettled(
+          [...run.targets.values()]
+            .filter(targetIsCurrent)
+            .map((motor) => queueSpeed(motor, 0))
+        );
+        if (programRuns.current.get(id) === run) programRuns.current.delete(id);
+        syncProgramSubscriptions();
+        const failure = results.find((result) => result.status === 'rejected');
+        let message = reason;
+        if (failure?.status === 'rejected') {
+          message =
+            failure.reason instanceof Error
+              ? failure.reason.message
+              : String(failure.reason);
+        }
+        setProgramStates((previous) =>
+          new Map(previous).set(id, {
+            running: false,
+            ...(message ? { error: message } : {}),
+          })
+        );
+        if (failure?.status === 'rejected') {
+          report(failure.reason);
+          throw failure.reason;
+        }
+      })();
+      return run.stopping;
+    },
+    [queueSpeed, report, syncProgramSubscriptions, targetIsCurrent]
+  );
+
+  const startProgram = useCallback(
+    async (id: string) => {
+      if (projectChange.current || removingBoard.current)
+        throw new Error('A project change is in progress');
+      if (programRuns.current.has(id))
+        throw new Error('Program is already running');
+      const program = programsRef.current.find((item) => item.id === id);
+      if (!program) throw new Error('Program no longer exists');
+      const references = programReferences(program.workspace);
+      const resolved = new Map<string, ControlTarget>();
+      const hubReferences = new Map<string, number>();
+      const sensors: SensorTarget[] = [];
+      references.forEach((reference) => {
+        const hub = latest.current.hubs.get(reference.uuid);
+        if (reference.port === '$hub') {
+          if (
+            ![
+              'wcp_when_battery',
+              'wcp_when_current',
+              'wcp_when_voltage',
+              'wcp_when_rssi',
+              'wcp_when_attach',
+              'wcp_when_detach',
+            ].includes(reference.kind) ||
+            !hub?.online ||
+            !isHubCurrent(reference.uuid, hub.connectionOrder)
+          )
+            throw new Error(`Hub unavailable: ${hub?.name ?? reference.uuid}`);
+          hubReferences.set(reference.uuid, hub.connectionOrder);
+          return;
+        }
+        if (
+          [
+            'wcp_when_battery',
+            'wcp_when_current',
+            'wcp_when_voltage',
+            'wcp_when_rssi',
+            'wcp_when_attach',
+            'wcp_when_detach',
+          ].includes(reference.kind)
+        )
+          throw new Error('Invalid hub reference');
+        const device = latest.current.devices
+          .get(reference.uuid)
+          ?.get(reference.port);
+        if (
+          !hub?.online ||
+          !device?.connected ||
+          device.connectionId === undefined
+        ) {
+          const name = hub?.name ?? reference.uuid;
+          throw new Error(
+            `Hub or device unavailable: ${name} / ${reference.port}`
+          );
+        }
+        let type: 'distance' | 'tilt' | 'color' | 'stop' = 'stop';
+        if (
+          reference.kind === 'wcp_distance' ||
+          reference.kind === 'wcp_when_distance'
+        )
+          type = 'distance';
+        if (reference.kind === 'wcp_tilt' || reference.kind === 'wcp_when_tilt')
+          type = 'tilt';
+        if (reference.kind === 'wcp_when_color') type = 'color';
+        if (
+          reference.kind === 'wcp_when_rotation' &&
+          device.servoDriver?.kind !== 'absolute'
+        )
+          throw new Error(
+            `Rotation feedback unavailable: ${hub.name} / ${reference.port}`
+          );
+        if (reference.kind !== 'wcp_led' && !isCompatible(type, device))
+          throw new Error(
+            `Incompatible device: ${hub.name} / ${reference.port}`
+          );
+        if (
+          reference.kind === 'wcp_led' &&
+          !ledCapabilities(device.type.num, device.hubType)?.color
+        )
+          throw new Error(
+            `Incompatible light: ${hub.name} / ${reference.port}`
+          );
+        const found = {
+          uuid: reference.uuid,
+          port: reference.port,
+          connectionId: device.connectionId,
+        };
+        if (!targetIsCurrent(found))
+          throw new Error(
+            `Device disconnected: ${hub.name} / ${reference.port}`
+          );
+        resolved.set(JSON.stringify([reference.uuid, reference.port]), found);
+        if (type === 'distance' || type === 'tilt' || type === 'color') {
+          const mode = controlTypes[type].mode!(
+            device.type.num,
+            device.hubType
+          );
+          sensors.push({ ...found, mode });
+        }
+        if (reference.kind === 'wcp_when_rotation')
+          sensors.push({ ...found, mode: 2 });
+      });
+      const run = {
+        controller: new AbortController(),
+        targets: new Map<string, ControlTarget>(),
+        references: [...resolved.values()],
+        hubReferences: [...hubReferences].map(([uuid, connectionOrder]) => ({
+          uuid,
+          connectionOrder,
+        })),
+        sensors,
+      };
+      programRuns.current.set(id, run);
+      setProgramStates((previous) =>
+        new Map(previous).set(id, { running: true })
+      );
+      syncProgramSubscriptions();
+      const ensureAvailable = (handler?: AbortSignal) => {
+        if (run.controller.signal.aborted) throw new Error('Program stopped');
+        if (handler?.aborted) throw new Error('Program handler stopped');
+        const missing = run.references.find(
+          (reference) => !targetIsCurrent(reference)
+        );
+        const missingHub = run.hubReferences.find(
+          (hub) => !isHubCurrent(hub.uuid, hub.connectionOrder)
+        );
+        if (missingHub) throw new Error(`Hub unavailable: ${missingHub.uuid}`);
+        if (missing) {
+          const name =
+            latest.current.hubs.get(missing.uuid)?.name ?? missing.uuid;
+          throw new Error(
+            `Hub or device unavailable: ${name} / ${missing.port}`
+          );
+        }
+      };
+      const getTarget = (item: ProgramTarget, handler?: AbortSignal) => {
+        const result = resolved.get(JSON.stringify([item.uuid, item.port]));
+        ensureAvailable(handler);
+        if (!result || !targetIsCurrent(result))
+          throw new Error('Program device disconnected or stopped');
+        return result;
+      };
+      void (async () => {
+        try {
+          await life.current.subscriptionQueue;
+          if (run.controller.signal.aborted) return;
+          sensors.forEach((sensor) => {
+            const subscription = life.current.subscriptions.get(
+              subscriptionKey(sensor)
+            );
+            if (subscription?.state !== 'ready')
+              throw (
+                subscription?.error ?? new Error('Sensor subscription failed')
+              );
+          });
+          await runProgram(
+            program.workspace,
+            {
+              motor: async (item, speed, handler) => {
+                const motor = getTarget(item, handler);
+                run.targets.set(connectionKey(motor), motor);
+                await queueSpeed(
+                  motor,
+                  speed,
+                  run,
+                  false,
+                  () =>
+                    !run.controller.signal.aborted &&
+                    !handler?.aborted &&
+                    run.references.every(targetIsCurrent) &&
+                    run.hubReferences.every((hub) =>
+                      isHubCurrent(hub.uuid, hub.connectionOrder)
+                    )
+                );
+                ensureAvailable(handler);
+              },
+              led: async (item, color, handler) => {
+                const light = getTarget(item, handler);
+                await setDeviceLight(
+                  light.uuid,
+                  light.port,
+                  { color, on: true },
+                  light.connectionId,
+                  () => {
+                    ensureAvailable(handler);
+                    if (!targetIsCurrent(light))
+                      throw new Error('Program device disconnected');
+                  }
+                );
+              },
+              sensor: async (item, kind, axis, handler) => {
+                const sensor = getTarget(item, handler);
+                if (!Number.isInteger(axis) || axis < 0 || axis > 2)
+                  throw new Error('Invalid sensor axis');
+                for (let attempt = 0; attempt < 100; attempt += 1) {
+                  getTarget(item, handler);
+                  const sample = latest.current.devices
+                    .get(sensor.uuid)
+                    ?.get(sensor.port)?.events[kind]?.[
+                    kind === 'distance' ? 0 : axis
+                  ];
+                  if (typeof sample === 'number' && Number.isFinite(sample))
+                    return sample;
+                  // Sensor readings arrive asynchronously from Bluetooth.
+                  // eslint-disable-next-line no-await-in-loop
+                  await new Promise((resolve) => {
+                    setTimeout(resolve, 50);
+                  });
+                }
+                throw new Error('Sensor has no reading');
+              },
+              watch: (item, listener) => {
+                if (item.port === '$hub') {
+                  ensureAvailable();
+                  const order = hubReferences.get(item.uuid);
+                  if (order === undefined) throw new Error('Hub unavailable');
+                  return watchHubSystem(item.uuid, order, (system, change) => {
+                    listener({
+                      ...(typeof system.batteryLevel === 'number'
+                        ? { battery: [system.batteryLevel] }
+                        : {}),
+                      ...(typeof system.current === 'number'
+                        ? { current: [system.current] }
+                        : {}),
+                      ...(typeof system.voltage === 'number'
+                        ? { voltage: [system.voltage] }
+                        : {}),
+                      ...(typeof system.rssi === 'number'
+                        ? { rssi: [system.rssi] }
+                        : {}),
+                      ...(change === 'attach' ? { attach: [1] } : {}),
+                      ...(change === 'detach' ? { detach: [1] } : {}),
+                    });
+                  });
+                }
+                const sensor = getTarget(item);
+                return watchTelemetry(
+                  sensor.uuid,
+                  sensor.port,
+                  sensor.connectionId,
+                  listener
+                );
+              },
+              watchKey: (key, listener, eventType) => {
+                const pressed = new Set<string>();
+                const down = (event: KeyboardEvent) => {
+                  const token = event.code || normalizeShortcutKey(event.key);
+                  if (
+                    token &&
+                    !event.repeat &&
+                    canHandleKeyboardShortcut(event) &&
+                    normalizeShortcutKey(event.key) === key &&
+                    !pressed.has(token)
+                  ) {
+                    pressed.add(token);
+                    if (eventType === 'keydown') listener();
+                  }
+                };
+                const up = (event: KeyboardEvent) => {
+                  const token = event.code || normalizeShortcutKey(event.key);
+                  if (
+                    token &&
+                    pressed.delete(token) &&
+                    eventType === 'keyup' &&
+                    !event.repeat &&
+                    canHandleKeyboardShortcut(event) &&
+                    normalizeShortcutKey(event.key) === key
+                  )
+                    listener();
+                };
+                const cancel = () => pressed.clear();
+                window.addEventListener('keydown', down);
+                window.addEventListener('keyup', up);
+                window.addEventListener('blur', cancel);
+                window.addEventListener('board-input-release', cancel);
+                return () => {
+                  window.removeEventListener('keydown', down);
+                  window.removeEventListener('keyup', up);
+                  window.removeEventListener('blur', cancel);
+                  window.removeEventListener('board-input-release', cancel);
+                };
+              },
+            },
+            run.controller.signal
+          );
+          ensureAvailable();
+        } catch (cause) {
+          if (!run.controller.signal.aborted) {
+            const message =
+              cause instanceof Error ? cause.message : String(cause);
+            await stopProgram(id, message).catch(report);
+          }
+        }
+      })();
+    },
+    [
+      queueSpeed,
+      report,
+      setDeviceLight,
+      stopProgram,
+      syncProgramSubscriptions,
+      targetIsCurrent,
+      watchTelemetry,
+      watchHubSystem,
+      isHubCurrent,
+    ]
+  );
+
+  useEffect(() => {
+    programRuns.current.forEach((run, id) => {
+      const missing = run.references.find(
+        (reference) => !targetIsCurrent(reference)
+      );
+      const missingHub = run.hubReferences.find(
+        (hub) => !isHubCurrent(hub.uuid, hub.connectionOrder)
+      );
+      if ((missing || missingHub) && !run.controller.signal.aborted) {
+        const uuid = missing?.uuid ?? missingHub!.uuid;
+        const name = hubs.get(uuid)?.name ?? uuid;
+        const detail = missing ? ` / ${missing.port}` : '';
+        void stopProgram(
+          id,
+          `Hub or device unavailable: ${name}${detail}`
+        ).catch(report);
+      }
+    });
+  }, [hubs, devices, report, stopProgram, targetIsCurrent, isHubCurrent]);
+
+  // Release keyboard actions and stop active or all connected motors.
+  const stopMotors = useCallback(
+    async (allConnected: boolean) => {
+      window.dispatchEvent(new window.Event('board-input-release'));
+      const active = new Map(life.current.activeMotors);
+      life.current.positionRequests.forEach(({ target }, key) =>
+        active.set(key, target)
+      );
+      if (allConnected) {
+        latest.current.devices.forEach((ports) => {
+          ports.forEach((device) => {
+            if (
+              device.connected &&
+              device.connectionId !== undefined &&
+              isCompatible('stop', device)
+            ) {
+              const target = {
+                uuid: device.uuid,
+                port: device.port,
+                connectionId: device.connectionId,
+              };
+              active.set(connectionKey(target), target);
+            }
+          });
+        });
+      }
+      const targets = [...active.values()].filter(targetIsCurrent);
+      const results = await Promise.allSettled(
+        targets.map((target) => queueSpeed(target, 0))
+      );
+      const failure = results.find((result) => result.status === 'rejected');
+      if (failure?.status === 'rejected') {
+        report(failure.reason);
+        throw failure.reason;
+      }
+    },
+    [queueSpeed, report, targetIsCurrent]
+  );
   const stopAll = useCallback(async () => {
-    window.dispatchEvent(new window.Event('board-input-release'));
-    const active = new Map(life.current.activeMotors);
-    life.current.positionRequests.forEach(({ target }, key) =>
-      active.set(key, target)
-    );
-    const targets = [...active.values()].filter(targetIsCurrent);
-    const results = await Promise.allSettled(
-      targets.map((target) => queueSpeed(target, 0))
-    );
+    const runs = [...programRuns.current.keys()].map((id) => stopProgram(id));
+    const results = await Promise.allSettled([...runs, stopMotors(true)]);
     const failure = results.find((result) => result.status === 'rejected');
-    if (failure?.status === 'rejected') {
-      report(failure.reason);
-      throw failure.reason;
-    }
-  }, [queueSpeed, report, targetIsCurrent]);
+    if (failure?.status === 'rejected') throw failure.reason;
+  }, [stopMotors, stopProgram]);
+
+  useEffect(() => {
+    const hide = () => {
+      if (pageIsHidden()) void stopAll().catch(report);
+    };
+    const pagehide = () => {
+      void stopAll().catch(report);
+    };
+    document.addEventListener('visibilitychange', hide);
+    window.addEventListener('pagehide', pagehide);
+    return () => {
+      document.removeEventListener('visibilitychange', hide);
+      window.removeEventListener('pagehide', pagehide);
+      programRuns.current.forEach((run) => run.controller.abort());
+    };
+  }, [report, stopAll]);
 
   const boardActions = useMemo(
     () => ({
+      addProgram: (title = 'Program') => {
+        if (projectChange.current || removingBoard.current)
+          throw new Error('A project change is in progress');
+        const position = findSpace(occupancyForBoard(selectedRef.current), {
+          w: 2,
+          h: 2,
+        });
+        if (!position) throw new Error('Board full: no space for a program');
+        const id = allocateSerialId(
+          'program-',
+          programSerial,
+          (candidate) =>
+            programsRef.current.some((program) => program.id === candidate) ||
+            records.current.has(candidate)
+        );
+        const program: ProgramTile = {
+          id,
+          boardId: selectedRef.current,
+          title,
+          ...position,
+          workspace: {},
+        };
+        programsRef.current = [...programsRef.current, program];
+        setPrograms(programsRef.current);
+        return program;
+      },
+      updateProgram: (
+        id: string,
+        title: string,
+        workspace: Record<string, unknown>
+      ) => {
+        if (projectChange.current || removingBoard.current)
+          throw new Error('A project change is in progress');
+        if (programRuns.current.has(id))
+          throw new Error('Stop the program before editing');
+        if (!title.trim() || title.trim().length > 80)
+          throw new Error('Enter a title between 1 and 80 characters');
+        if (!programsRef.current.some((program) => program.id === id))
+          throw new Error('Program no longer exists');
+        programsRef.current = programsRef.current.map((program) =>
+          program.id === id
+            ? { ...program, title: title.trim(), workspace }
+            : program
+        );
+        setPrograms(programsRef.current);
+      },
+      removeProgram: async (id: string) => {
+        if (projectChange.current || removingBoard.current)
+          throw new Error('A project change is in progress');
+        if (!programsRef.current.some((program) => program.id === id))
+          throw new Error('Program no longer exists');
+        await stopProgram(id);
+        programsRef.current = programsRef.current.filter(
+          (program) => program.id !== id
+        );
+        setPrograms(programsRef.current);
+        setProgramStates((previous) => {
+          const next = new Map(previous);
+          next.delete(id);
+          return next;
+        });
+      },
+      startProgram,
+      stopProgram,
       addBoard: () => {
         if (removingBoard.current || projectChange.current) return;
         const id = allocateSerialId('board-', boardSerial, (candidate) =>
@@ -1574,6 +2130,15 @@ export function ControlsProvider({ children }: PropsWithChildren) {
               ),
             Promise.resolve()
           );
+          await Promise.all(
+            programsRef.current
+              .filter((program) => program.boardId === id)
+              .map((program) => stopProgram(program.id))
+          );
+          programsRef.current = programsRef.current.filter(
+            (program) => program.boardId !== id
+          );
+          setPrograms(programsRef.current);
           const remaining = boardsRef.current.filter((item) => item.id !== id);
           updateBoards(remaining);
           if (selectedRef.current === id) {
@@ -1599,7 +2164,14 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         projectChange.current = true;
         setProjectBusy(true);
         try {
-          await stopAll();
+          const stopped = await Promise.allSettled([
+            ...[...programRuns.current.keys()].map((id) => stopProgram(id)),
+            stopMotors(false),
+          ]);
+          const stopFailure = stopped.find(
+            (result) => result.status === 'rejected'
+          );
+          if (stopFailure?.status === 'rejected') throw stopFailure.reason;
           const { current } = life;
           await current.subscriptionQueue;
           const cleanupResults = await Promise.all(
@@ -1650,6 +2222,9 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           publishDevices();
           records.current = nextControls;
           setControls(nextControls);
+          programsRef.current = snapshot.programs ?? [];
+          setPrograms(programsRef.current);
+          setProgramStates(new Map());
           boardsRef.current = snapshot.boards;
           setBoards(snapshot.boards);
           selectedRef.current = snapshot.selectedBoardId;
@@ -1672,6 +2247,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
     }),
     [
       actions,
+      occupancyForBoard,
       publishSensorStates,
       queueSpeed,
       reconcile,
@@ -1679,6 +2255,9 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       restoreProjectDevices,
       restoreProjectHubs,
       stopAll,
+      stopMotors,
+      stopProgram,
+      startProgram,
       targetIsCurrent,
       unsubscribe,
       updateBoards,
@@ -1713,6 +2292,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       selectedBoardId,
       activeBoards,
       ...boardActions,
+      programs,
+      programStates,
       snapshotProject,
       markProjectSaved,
       activeLocalSave,
@@ -1737,6 +2318,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       selectedBoardId,
       activeBoards,
       boardActions,
+      programs,
+      programStates,
       snapshotProject,
       markProjectSaved,
       activeLocalSave,
@@ -1777,6 +2360,13 @@ export const useUpdateBoardSettings = hookFactory('updateBoardSettings');
 export const useRemoveBoard = hookFactory('removeBoard');
 export const useReplaceOfflineHubControls = hookFactory('replaceOfflineHub');
 export const useStopAll = hookFactory('stopAll');
+export const usePrograms = hookFactory('programs');
+export const useProgramStates = hookFactory('programStates');
+export const useAddProgram = hookFactory('addProgram');
+export const useUpdateProgram = hookFactory('updateProgram');
+export const useRemoveProgram = hookFactory('removeProgram');
+export const useStartProgram = hookFactory('startProgram');
+export const useStopProgram = hookFactory('stopProgram');
 export const useProjectSnapshot = hookFactory('snapshotProject');
 export const useRestoreProject = hookFactory('restoreProject');
 export const useMarkProjectSaved = hookFactory('markProjectSaved');

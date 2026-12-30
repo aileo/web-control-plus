@@ -9,6 +9,8 @@ import {
   useRetryControls,
   useUpdateControl,
   usePostMessage,
+  usePrograms,
+  useSelectedBoardId,
 } from '../../../core/hooks';
 import {
   BOARD_COLUMNS,
@@ -20,6 +22,7 @@ import {
 import GridLayout from './GridLayout';
 import GridControls from './GridControls';
 import BoardInstructions from './BoardInstructions';
+import ProgramTile from './ProgramTile';
 import type { Control, Rect } from '../../../core/types';
 import type { LayoutGesture, LayoutPreview, StartGesture } from '../../types';
 import errorMessage from '../../../utils/error-message';
@@ -43,6 +46,8 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
   const retry = useRetryControls();
   const update = useUpdateControl();
   const postMessage = usePostMessage();
+  const programs = usePrograms();
+  const selectedBoard = useSelectedBoardId();
   const board = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const mounted = useRef(false);
@@ -218,6 +223,11 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
       >
         <BoardInstructions boardRef={board} />
         <GridControls controls={controls} onGesture={start} />
+        {programs
+          .filter((program) => program.boardId === selectedBoard)
+          .map((program) => (
+            <ProgramTile key={program.id} program={program} />
+          ))}
         {preview && (
           <Box
             data-layout-preview={preview.valid ? 'valid' : 'invalid'}

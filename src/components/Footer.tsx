@@ -3,7 +3,7 @@ import { AppBar, Toolbar, Stack, Link, Button } from '@mui/material';
 import StopCircle from '@mui/icons-material/StopCircle';
 import { useOpenModal, usePostMessage, useStopAll } from '../core/hooks';
 import errorMessage from '../utils/error-message';
-import { useI18n } from '../i18n';
+import { LocaleSelector, useI18n } from '../i18n';
 
 // Render the footer links, help action, and stop-all control.
 function Footer() {
@@ -75,6 +75,7 @@ function Footer() {
             variant="contained"
             color="error"
             startIcon={<StopCircle />}
+            aria-label={t('stopAllDescription')}
             onClick={() => {
               void stop().catch((cause) =>
                 postMessage({ level: 'error', text: errorMessage(cause) })
@@ -83,6 +84,7 @@ function Footer() {
           >
             {t('stopAll')}
           </Button>
+          <LocaleSelector />
         </Stack>
       </Toolbar>
     </AppBar>

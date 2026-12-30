@@ -1,0 +1,1501 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import React, { act } from 'react';
+import {
+  mount,
+  fakeHub,
+  project,
+  create,
+  lego,
+  loadSource,
+  click,
+  button,
+  input,
+  key,
+} from './helpers/controls.ts';
+import { programReferences, runProgram } from '../src/core/program-runtime.ts';
+
+const target = (uuid: string, port: string) => JSON.stringify([uuid, port]);
+const number = (value: number) => ({
+  shadow: { type: 'math_number', fields: { NUM: value } },
+});
+const motor = (uuid: string, speed: number, next?: object) => ({
+  type: 'wcp_motor',
+  fields: { TARGET: target(uuid, 'A') },
+  inputs: { SPEED: number(speed) },
+  ...(next ? { next: { block: next } } : {}),
+});
+const wait = (seconds: number, next?: object) => ({
+  type: 'wcp_wait',
+  inputs: { SECONDS: number(seconds) },
+  ...(next ? { next: { block: next } } : {}),
+});
+const workspace = (block: object) => ({
+  blocks: { languageVersion: 0, blocks: [block] },
+});
+const pause = (milliseconds: number) =>
+  new Promise<void>((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
+const clickToolbox = async (element: Element) => {
+  await act(() => {
+    ['pointerdown', 'pointerup'].forEach((type) =>
+      element.dispatchEvent(
+        new window.PointerEvent(type, {
+          bubbles: true,
+          pointerId: 1,
+          pointerType: 'mouse',
+        })
+      )
+    );
+  });
+};
+
+test('Blockly workspace serialization executes in the program interpreter', async () => {
+  const { Blockly, configureProgramBlocks } = loadSource('core/program-blocks');
+  configureProgramBlocks(new Map(), new Map(), { wait: 'Wait' });
+  const editor = new Blockly.Workspace();
+  try {
+    const block = editor.newBlock('wcp_wait');
+    assert.ok(
+      block.inputList.some((row) =>
+        row.fieldRow.some((field) => field instanceof Blockly.FieldImage)
+      )
+    );
+    const value = editor.newBlock('math_number');
+    value.setFieldValue('0', 'NUM');
+    block.getInput('SECONDS')!.connection!.connect(value.outputConnection!);
+    const saved = Blockly.serialization.workspaces.save(editor);
+    await runProgram(
+      saved,
+      {
+        motor: async () => {
+          throw new Error('Unexpected motor');
+        },
+        led: async () => {
+          throw new Error('Unexpected LED');
+        },
+        sensor: async () => {
+          throw new Error('Unexpected sensor');
+        },
+      },
+      new AbortController().signal
+    );
+  } finally {
+    editor.dispose();
+  }
+});
+
+test('creating a program opens its editor and the tile can be edited again', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const Header = loadSource('components/Header').default;
+  const view = await mount(t, {
+    render: () =>
+      React.createElement(
+        React.Fragment,
+        null,
+        React.createElement(Header),
+        React.createElement(Main)
+      ),
+  });
+  fakeHub();
+  await act(() => view.api.addHub());
+  const addProgram = button('Add program');
+  assert.equal(addProgram.textContent, '');
+  assert.ok(addProgram.querySelector('svg'));
+  assert.ok(
+    addProgram.closest('header')?.textContent?.includes('WEB Control Plus')
+  );
+  await click(addProgram);
+  const toolbox = document.querySelector('.blocklyToolbox');
+  assert.ok(toolbox);
+  for (const name of [
+    'Events',
+    'Keyboard',
+    'Motors',
+    'Lights',
+    'Flow',
+    'Time',
+  ]) {
+    assert.ok(toolbox.textContent?.includes(name), name);
+  }
+  const headings = [...toolbox.querySelectorAll('[role="heading"]')];
+  assert.deepEqual(
+    headings.map((heading) => heading.textContent),
+    ['Events', 'Actions', 'Sensors', 'Control']
+  );
+  assert.equal(toolbox.querySelector('[aria-expanded]'), null);
+  assert.ok(
+    [...toolbox.querySelectorAll('.blocklyToolboxCategory')].every((category) =>
+      category.querySelector('.programToolboxIcon')
+    )
+  );
+  const motors = [...toolbox.querySelectorAll('.blocklyToolboxCategory')].find(
+    (category) => category.textContent === 'Motors'
+  );
+  assert.ok(motors);
+  await clickToolbox(motors);
+  assert.ok(
+    document.querySelector('.blocklyFlyout')?.textContent?.includes('Motor')
+  );
+  await clickToolbox(headings[1]);
+  assert.ok(motors.closest('[aria-selected="true"]'));
+  assert.equal(toolbox.querySelector('[aria-expanded]'), null);
+  assert.ok(button('Save'));
+  assert.equal(view.api.programs.length, 1);
+  await click(button('Cancel'));
+  assert.equal(document.querySelector('.blocklyToolbox'), null);
+  assert.equal(view.api.programs.length, 1);
+  const settings = document.querySelector(
+    '[data-program-id] button[aria-label^="Settings"]'
+  );
+  assert.ok(settings instanceof HTMLElement);
+  await click(settings);
+  assert.ok(document.querySelector('.blocklyToolbox'));
+  const title = document.querySelector('[role="dialog"] input');
+  assert.ok(title);
+  await input(title, 'My program');
+  await click(button('Save'));
+  assert.equal(view.api.programs[0].title, 'My program');
+  assert.equal(document.querySelector('.blocklyToolbox'), null);
+  await click(button('Add program'));
+  assert.ok(document.querySelector('.blocklyToolbox'));
+  assert.equal(view.api.programs.length, 2);
+  await click(button('Remove program'));
+  assert.ok(document.getElementById('remove-program-title'));
+  await click(button('Remove'));
+  assert.equal(view.api.programs.length, 1);
+  assert.equal(view.api.programs[0].title, 'My program');
+  await act(() => view.api.addBoard());
+  await click(button('Add program'));
+  assert.equal(view.api.programs[1].boardId, view.api.selectedBoardId);
+  assert.ok(document.querySelector('.blocklyToolbox'));
+});
+
+test('editor toolbox follows connected hardware without losing saved or draft blocks', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const { Blockly } = loadSource('core/program-blocks');
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(tile.id, 'Hardware', workspace(motor('hub-one', 25)))
+  );
+  await click(button('Settings for Hardware'));
+  const editor = Blockly.getMainWorkspace();
+  assert.ok(editor instanceof Blockly.WorkspaceSvg);
+  const categories = () =>
+    [...document.querySelectorAll('.blocklyToolboxCategory')].map(
+      (item) => item.textContent
+    );
+  assert.deepEqual(categories(), [
+    'Keyboard',
+    'Flow',
+    'Time',
+    'Logic and math',
+    'Variables',
+  ]);
+  assert.deepEqual(
+    [...document.querySelectorAll('.programToolboxHeading')].map(
+      (item) => item.textContent
+    ),
+    ['Events', 'Control']
+  );
+  const selectedMotor = editor
+    .getAllBlocks(false)
+    .find((block) => block.type === 'wcp_motor');
+  assert.ok(selectedMotor);
+  assert.equal(selectedMotor.getFieldValue('TARGET'), target('hub-one', 'A'));
+  await act(() => {
+    const draft = editor.newBlock('math_number');
+    draft.setFieldValue('73', 'NUM');
+    draft.initSvg();
+    draft.render();
+  });
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  assert.equal(Blockly.getMainWorkspace(), editor);
+  for (const name of ['Motors', 'Lights', 'Hub', 'Distance', 'Tilt angle']) {
+    assert.ok(categories().includes(name), name);
+  }
+  const flyoutTypes = async (name: string) => {
+    const category = [
+      ...document.querySelectorAll('.blocklyToolboxCategory'),
+    ].find((item) => item.textContent === name);
+    assert.ok(category);
+    await clickToolbox(category);
+    return editor
+      .getToolbox()!
+      .getFlyout()!
+      .getWorkspace()
+      .getTopBlocks(false)
+      .map((block) => block.type);
+  };
+  assert.deepEqual(await flyoutTypes('Sensors'), [
+    'wcp_when_color',
+    'wcp_when_distance',
+    'wcp_when_tilt',
+  ]);
+  assert.deepEqual(await flyoutTypes('Keyboard'), [
+    'wcp_when_keyboard',
+    'wcp_when_keyboard_released',
+  ]);
+  await act(() => hub.emit('detach', hub.devices.B));
+  assert.equal(categories().includes('Distance'), false);
+  assert.deepEqual(await flyoutTypes('Sensors'), ['wcp_when_tilt']);
+  await act(() => hub.emit('attach', hub.devices.B));
+  assert.ok(categories().includes('Distance'));
+  await act(() => hub.disconnect());
+  assert.equal(categories().includes('Motors'), false);
+  assert.equal(categories().includes('Lights'), false);
+  assert.equal(categories().includes('Hub'), false);
+  assert.equal(categories().includes('Sensors'), false);
+  assert.equal(Blockly.getMainWorkspace(), editor);
+  fakeHub('light-only', undefined, { LED: hub.devices.LED });
+  await act(() => view.api.addHub());
+  assert.ok(categories().includes('Lights'));
+  assert.ok(categories().includes('Hub'));
+  assert.equal(categories().includes('Motors'), false);
+  assert.equal(categories().includes('Sensors'), false);
+  assert.deepEqual(await flyoutTypes('Lights'), ['wcp_led']);
+  await click(button('Save'));
+  const saved = view.api.programs[0].workspace;
+  assert.deepEqual(programReferences(saved), [
+    { uuid: 'hub-one', port: 'A', kind: 'wcp_motor' },
+  ]);
+  assert.match(JSON.stringify(saved), /"NUM":73/);
+});
+
+test('removing a running program from its editor stops its motor', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(tile.id, 'Train', workspace(motor(hub.uuid, 20)))
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  await click(button('Settings for Train'));
+  assert.equal((button('Save') as HTMLButtonElement).disabled, true);
+  await click(button('Remove program'));
+  await click(button('Remove'));
+  assert.equal(view.api.programs.length, 0);
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [20, 0]
+  );
+});
+
+test('program hub badges retain disconnected hubs and reflect reconnection', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  const first = fakeHub('first');
+  first.name = 'Train hub';
+  await act(() => view.api.addHub());
+  const second = fakeHub('second');
+  second.name = 'Light hub';
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Both hubs',
+      workspace(motor('first', 25, wait(60, motor('second', 40))))
+    )
+  );
+  const tileElement = document.querySelector(`[data-program-id="${tile.id}"]`);
+  assert.ok(tileElement);
+  const badges = () =>
+    [...tileElement.querySelectorAll('.MuiChip-root')].map(
+      (chip) => chip.textContent
+    );
+  assert.deepEqual(badges(), ['Train hub', 'Light hub']);
+  assert.equal(tileElement.textContent?.includes('Stopped'), false);
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  assert.ok(button('Stop').classList.contains('MuiIconButton-colorError'));
+  assert.equal(tileElement.textContent?.includes('Running'), false);
+  await act(async () => {
+    await second.disconnect();
+    await pause(20);
+  });
+  assert.deepEqual(badges(), ['Train hub', 'Light hub (Offline)']);
+  assert.ok(
+    tileElement.querySelector('.MuiChip-colorError [data-testid="LinkOffIcon"]')
+  );
+  assert.ok(button('Run').classList.contains('MuiIconButton-colorSuccess'));
+  const reconnected = fakeHub('second');
+  reconnected.name = 'Light hub';
+  await act(() => view.api.addHub());
+  assert.deepEqual(badges(), ['Train hub', 'Light hub']);
+  assert.equal(tileElement.querySelector('[data-testid="LinkOffIcon"]'), null);
+});
+
+test('variables and arithmetic are evaluated per run', async () => {
+  const field = { VAR: { id: 'score' } };
+  const get = { type: 'variables_get', fields: field };
+  const code = {
+    ...workspace({
+      type: 'variables_set',
+      fields: field,
+      inputs: { VALUE: number(10) },
+      next: {
+        block: {
+          type: 'math_change',
+          fields: field,
+          inputs: { DELTA: number(5) },
+          next: {
+            block: {
+              type: 'wcp_motor',
+              fields: { TARGET: target('one', 'A') },
+              inputs: {
+                SPEED: {
+                  block: {
+                    type: 'math_arithmetic',
+                    fields: { OP: 'MULTIPLY' },
+                    inputs: { A: { block: get }, B: number(2) },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    }),
+    variables: [{ id: 'score', name: 'score' }],
+  };
+  const calls: number[] = [];
+  const host = {
+    motor: async (_target: unknown, speed: number) => {
+      calls.push(speed);
+    },
+    led: async () => {},
+    sensor: async () => 0,
+  };
+  await runProgram(code, host, new AbortController().signal);
+  await runProgram(code, host, new AbortController().signal);
+  assert.deepEqual(calls, [30, 30]);
+});
+
+test('completed startup remains running until explicitly stopped', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(tile.id, 'Train', workspace(motor(hub.uuid, 20)))
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(40);
+  });
+  assert.equal(view.api.programStates.get(tile.id)?.running, true);
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [20]
+  );
+  await act(() => view.api.stopProgram(tile.id));
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [20, 0]
+  );
+});
+
+test('event listeners support all repeat policies and stop cleanly', async (t) => {
+  for (const [policy, expected] of [
+    ['IGNORE', 1],
+    ['QUEUE', 3],
+    ['PARALLEL', 3],
+    ['RESTART', 1],
+  ] as const) {
+    await t.test(policy, async () => {
+      let emit!: (reading: { color?: number[] }) => void;
+      let unsubscribed = false;
+      const calls: number[] = [];
+      const controller = new AbortController();
+      const code = workspace({
+        type: 'wcp_when_color',
+        fields: { TARGET: target('one', 'B'), VALUE: '3', POLICY: policy },
+        inputs: { DO: { block: wait(0.03, motor('one', 42)) } },
+      });
+      const run = runProgram(
+        code,
+        {
+          watch: (_target, listener) => {
+            emit = listener;
+            listener({ color: [3] });
+            return () => {
+              unsubscribed = true;
+            };
+          },
+          motor: async (_, speed) => {
+            calls.push(speed);
+          },
+          led: async () => {},
+          sensor: async () => 0,
+        },
+        controller.signal
+      );
+      emit({ color: [3] });
+      emit({ color: [9] });
+      emit({ color: [3] });
+      emit({ color: [9] });
+      emit({ color: [3] });
+      await pause(180);
+      assert.equal(calls.length, expected);
+      controller.abort();
+      await assert.rejects(run, /stopped/);
+      assert.equal(unsubscribed, true);
+    });
+  }
+});
+
+test('keyboard events ignore typing, dialogs, modifiers and repeats, and stop cleanly', async (t) => {
+  for (const type of ['wcp_when_keyboard', 'wcp_when_keyboard_released']) {
+    await t.test(type, async (subtest) => {
+      const view = await mount(subtest);
+      const hub = fakeHub();
+      await act(() => view.api.addHub());
+      let tile!: ReturnType<typeof view.api.addProgram>;
+      await act(() => {
+        tile = view.api.addProgram();
+      });
+      await act(() =>
+        view.api.updateProgram(
+          tile.id,
+          'Keyboard',
+          workspace({
+            type,
+            fields: { KEY: 'a', POLICY: 'IGNORE' },
+            inputs: { DO: { block: motor(hub.uuid, 55) } },
+          })
+        )
+      );
+      await act(async () => {
+        await view.api.startProgram(tile.id);
+        await pause(20);
+      });
+      const field = document.createElement('input');
+      document.body.append(field);
+      await key(field, 'keydown', 'a');
+      await key(field, 'keyup', 'a');
+      await key(window, 'keydown', 'a', { repeat: true });
+      await key(window, 'keydown', 'a', { ctrlKey: true });
+      await key(window, 'keyup', 'a');
+      const dialog = document.createElement('div');
+      dialog.setAttribute('role', 'dialog');
+      document.body.append(dialog);
+      await key(window, 'keydown', 'a');
+      await key(window, 'keyup', 'a');
+      dialog.remove();
+      assert.equal(hub.devices.A.speeds.length, 0);
+      await key(window, 'keydown', 'A');
+      await key(window, 'keyup', 'A');
+      await act(async () => {
+        await pause(20);
+      });
+      assert.deepEqual(
+        hub.devices.A.speeds.map(([speed]) => speed),
+        [55]
+      );
+      await act(() => view.api.stopProgram(tile.id));
+      await key(window, 'keydown', 'a');
+      await key(window, 'keyup', 'a');
+      assert.deepEqual(
+        hub.devices.A.speeds.map(([speed]) => speed),
+        [55, 0]
+      );
+      field.remove();
+    });
+  }
+});
+
+test('key press and key release trigger separately and focus loss cancels releases', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(tile.id, 'Keys', {
+      blocks: {
+        languageVersion: 0,
+        blocks: [
+          {
+            type: 'wcp_when_keyboard',
+            fields: { KEY: 'a' },
+            inputs: { DO: { block: motor(hub.uuid, 55) } },
+          },
+          {
+            type: 'wcp_when_keyboard_released',
+            fields: { KEY: 'a' },
+            inputs: { DO: { block: motor(hub.uuid, 0) } },
+          },
+        ],
+      },
+    })
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  const speeds = () => hub.devices.A.speeds.map(([speed]) => speed);
+  await key(window, 'keyup', 'a');
+  assert.deepEqual(speeds(), []);
+  await key(window, 'keydown', 'a');
+  assert.deepEqual(speeds(), [55]);
+  await key(window, 'keydown', 'a', { repeat: true });
+  assert.deepEqual(speeds(), [55]);
+  await key(window, 'keyup', 'a');
+  assert.deepEqual(speeds(), [55, 0]);
+  await key(window, 'keyup', 'a');
+  assert.deepEqual(speeds(), [55, 0]);
+  await key(window, 'keydown', 'a');
+  await act(() => window.dispatchEvent(new window.Event('blur')));
+  await key(window, 'keyup', 'a');
+  assert.deepEqual(speeds(), [55, 0, 55]);
+  await act(() => view.api.stopProgram(tile.id));
+  await key(window, 'keydown', 'a');
+  await key(window, 'keyup', 'a');
+  assert.deepEqual(speeds(), [55, 0, 55, 0]);
+});
+
+test('events subscribe to sensors and react to color transitions', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Color',
+      workspace({
+        type: 'wcp_when_color',
+        fields: { TARGET: target(hub.uuid, 'B'), VALUE: '3', POLICY: 'IGNORE' },
+        inputs: { DO: { block: motor(hub.uuid, 35) } },
+      })
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(30);
+  });
+  assert.equal(view.api.programStates.get(tile.id)?.error, undefined);
+  assert.equal(view.api.programStates.get(tile.id)?.running, true);
+  await act(async () => {
+    hub.devices.B.emit('color', { color: 3 });
+    await pause(20);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [35]
+  );
+  await act(async () => {
+    hub.devices.B.emit('color', { color: 3 });
+    await pause(20);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [35]
+  );
+  await act(() => view.api.stopProgram(tile.id));
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [35, 0]
+  );
+  assert.ok(
+    hub.unsubscriptions.some(([port]) => port === hub.devices.B.portId)
+  );
+});
+
+test('rearming a sensor listener does not use a reading from an ended subscription', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Color',
+      workspace({
+        type: 'wcp_when_color',
+        fields: { TARGET: target(hub.uuid, 'B'), VALUE: '3', POLICY: 'IGNORE' },
+        inputs: { DO: { block: motor(hub.uuid, 35) } },
+      })
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  await act(async () => {
+    hub.devices.B.emit('color', { color: 3 });
+    await pause(20);
+  });
+  await act(async () => {
+    await view.api.stopProgram(tile.id);
+    await pause(30);
+  });
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(30);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [35, 0]
+  );
+  await act(async () => {
+    hub.devices.B.emit('color', { color: 3 });
+    await pause(20);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [35, 0, 35]
+  );
+  await act(() => view.api.stopProgram(tile.id));
+});
+
+test('restarting an event handler discards its queued motor command', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  const control = await create(view);
+  const sent: number[] = [];
+  let release!: () => void;
+  hub.devices.A.setSpeed = async (speed) => {
+    sent.push(speed);
+    if (speed === 20)
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    return lego.CONSTS.CommandFeedback.EXECUTION_COMPLETED;
+  };
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Restart',
+      workspace({
+        type: 'wcp_when_color',
+        fields: {
+          TARGET: target(hub.uuid, 'B'),
+          VALUE: '3',
+          POLICY: 'RESTART',
+        },
+        inputs: { DO: { block: motor(hub.uuid, 60) } },
+      })
+    )
+  );
+  let manual!: Promise<void | undefined>;
+  await act(async () => {
+    manual = view.api.speed(control.id, 20);
+    await pause(10);
+  });
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  await act(async () => {
+    hub.devices.B.emit('color', { color: 3 });
+    await pause(10);
+  });
+  await act(async () => {
+    hub.devices.B.emit('color', { color: 9 });
+    hub.devices.B.emit('color', { color: 3 });
+    await pause(10);
+  });
+  await act(async () => {
+    release();
+    await manual;
+    await pause(20);
+  });
+  assert.deepEqual(sent, [20, 60]);
+  await act(() => view.api.stopProgram(tile.id));
+});
+
+test('event queue overflow fails the program instead of dropping triggers', async () => {
+  let emit!: (reading: { color?: number[] }) => void;
+  let cleaned = false;
+  const controller = new AbortController();
+  const run = runProgram(
+    workspace({
+      type: 'wcp_when_color',
+      fields: { TARGET: target('one', 'B'), VALUE: '3', POLICY: 'QUEUE' },
+      inputs: { DO: { block: wait(60) } },
+    }),
+    {
+      watch: (_, listener) => {
+        emit = listener;
+        return () => {
+          cleaned = true;
+        };
+      },
+      motor: async () => {},
+      led: async () => {},
+      sensor: async () => 0,
+    },
+    controller.signal
+  );
+  for (let i = 0; i < 34; i += 1) {
+    emit({ color: [3] });
+    emit({ color: [9] });
+  }
+  await assert.rejects(run, /queue is full/);
+  assert.equal(cleaned, true);
+});
+
+test('parallel handler overflow stops the program', async () => {
+  let emit!: (reading: { color?: number[] }) => void;
+  const controller = new AbortController();
+  const run = runProgram(
+    workspace({
+      type: 'wcp_when_color',
+      fields: { TARGET: target('one', 'B'), VALUE: '3', POLICY: 'PARALLEL' },
+      inputs: { DO: { block: wait(60) } },
+    }),
+    {
+      watch: (_, listener) => {
+        emit = listener;
+        return () => {};
+      },
+      motor: async () => {},
+      led: async () => {},
+      sensor: async () => 0,
+    },
+    controller.signal
+  );
+  for (let i = 0; i < 5; i += 1) {
+    emit({ color: [3] });
+    emit({ color: [9] });
+  }
+  await assert.rejects(run, /concurrent event handlers/);
+});
+
+test('motor events use actual rotation feedback rather than requested speed', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  Object.assign(hub.devices.A, {
+    gotoAngle: async () => lego.CONSTS.CommandFeedback.EXECUTION_COMPLETED,
+    requestUpdate: () => {},
+  });
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Motion',
+      workspace({
+        type: 'wcp_when_rotation',
+        fields: { TARGET: target(hub.uuid, 'A'), POLICY: 'IGNORE' },
+        inputs: {
+          DO: {
+            block: {
+              type: 'wcp_led',
+              fields: { TARGET: target(hub.uuid, 'LED'), COLOR: '#ff0000' },
+            },
+          },
+        },
+      })
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(30);
+  });
+  assert.equal(view.api.programStates.get(tile.id)?.error, undefined);
+  assert.ok(
+    hub.subscriptions.some(
+      ([port, , mode]) => port === hub.devices.A.portId && mode === 2
+    )
+  );
+  const initial = hub.devices.LED.rgb.length;
+  await act(async () => {
+    hub.devices.A.emit('rotate', { degrees: 10 });
+    await pause(10);
+  });
+  assert.equal(hub.devices.LED.rgb.length, initial);
+  await act(async () => {
+    hub.devices.A.emit('rotate', { degrees: 11 });
+    await pause(20);
+  });
+  assert.equal(hub.devices.LED.rgb.length, initial + 1);
+  await act(() => view.api.stopProgram(tile.id));
+});
+
+test('stopping a rotation listener preserves an active servo subscription', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  Object.assign(hub.devices.A, {
+    gotoAngle: async () => lego.CONSTS.CommandFeedback.EXECUTION_COMPLETED,
+    requestUpdate: () => hub.devices.A.emit('rotate', { degrees: 25 }),
+  });
+  await act(() => view.api.addHub());
+  const servo = await create(view, 'slider', 'A', {
+    options: { mode: 'servo', servoMin: -20, servoMax: 40 },
+  });
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Motion',
+      workspace({
+        type: 'wcp_when_rotation',
+        fields: { TARGET: target(hub.uuid, 'A'), POLICY: 'IGNORE' },
+      })
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  await act(() => view.api.activateServo(servo.id));
+  await act(() => view.api.stopProgram(tile.id));
+  assert.equal(
+    hub.unsubscriptions.filter(
+      ([port, mode]) => port === hub.devices.A.portId && mode === 2
+    ).length,
+    0
+  );
+});
+
+test('hub events trigger on current values and disconnect stops their motors', async (t) => {
+  const view = await mount(t);
+  const first = fakeHub('first');
+  await act(() => view.api.addHub());
+  const second = fakeHub('second');
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Battery',
+      workspace({
+        type: 'wcp_when_battery',
+        fields: {
+          TARGET: target(first.uuid, '$hub'),
+          VALUE: 70,
+          OP: 'GTE',
+          POLICY: 'IGNORE',
+        },
+        inputs: { DO: { block: motor(second.uuid, 35) } },
+      })
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(40);
+  });
+  assert.deepEqual(
+    second.devices.A.speeds.map(([speed]) => speed),
+    [35]
+  );
+  await act(async () => {
+    await first.disconnect();
+    await pause(30);
+  });
+  assert.deepEqual(
+    second.devices.A.speeds.map(([speed]) => speed),
+    [35, 0]
+  );
+  assert.match(
+    view.api.programStates.get(tile.id)?.error ?? '',
+    /unavailable/i
+  );
+});
+
+test('hub attachment events are not replayed and fire on each new attachment', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Attach',
+      workspace({
+        type: 'wcp_when_attach',
+        fields: { TARGET: target(hub.uuid, '$hub'), POLICY: 'IGNORE' },
+        inputs: { DO: { block: motor(hub.uuid, 35) } },
+      })
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  assert.equal(hub.devices.A.speeds.length, 0);
+  await act(async () => {
+    hub.emit('attach', hub.devices.B);
+    await pause(20);
+  });
+  await act(async () => {
+    hub.emit('attach', hub.devices.C);
+    await pause(20);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [35, 35]
+  );
+  await act(() => view.api.stopProgram(tile.id));
+});
+
+test('distance event shares a subscription with an existing control', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  const control = await create(view, 'distance', 'B');
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Near',
+      workspace({
+        type: 'wcp_when_distance',
+        fields: {
+          TARGET: target(hub.uuid, 'B'),
+          VALUE: 10,
+          OP: 'LT',
+          POLICY: 'IGNORE',
+        },
+        inputs: { DO: { block: motor(hub.uuid, 25) } },
+      })
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  await act(async () => {
+    hub.devices.B.emit('distance', { distance: 5 });
+    await pause(20);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [25]
+  );
+  await act(() => view.api.stopProgram(tile.id));
+  assert.equal(
+    hub.unsubscriptions.filter(([port]) => port === hub.devices.B.portId)
+      .length,
+    0
+  );
+  await act(() => view.api.remove(control.id));
+  assert.equal(
+    hub.unsubscriptions.filter(([port]) => port === hub.devices.B.portId)
+      .length,
+    1
+  );
+});
+
+test('removing a board stops its event programs and detaches listeners', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  const board = view.api.selectedBoardId;
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Color',
+      workspace({
+        type: 'wcp_when_color',
+        fields: { TARGET: target(hub.uuid, 'B'), VALUE: '3', POLICY: 'IGNORE' },
+        inputs: { DO: { block: motor(hub.uuid, 35) } },
+      })
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  await act(async () => {
+    hub.devices.B.emit('color', { color: 3 });
+    await pause(20);
+  });
+  await act(() => view.api.addBoard());
+  await act(() => view.api.removeBoard(board));
+  await act(async () => {
+    hub.devices.B.emit('color', { color: 9 });
+    hub.devices.B.emit('color', { color: 3 });
+    await pause(20);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [35, 0]
+  );
+  assert.equal(
+    view.api.programs.some((program) => program.id === tile.id),
+    false
+  );
+});
+
+test('stopping an event program removes listeners even when startup is blocked', async () => {
+  const controller = new AbortController();
+  let cleaned = false;
+  const code = {
+    blocks: {
+      blocks: [
+        motor('one', 20),
+        {
+          type: 'wcp_when_color',
+          fields: { TARGET: target('one', 'B'), VALUE: '3' },
+        },
+      ],
+    },
+  };
+  const run = runProgram(
+    code,
+    {
+      motor: async () => new Promise<void>(() => {}),
+      led: async () => {},
+      sensor: async () => 0,
+      watch: () => () => {
+        cleaned = true;
+      },
+    },
+    controller.signal
+  );
+  controller.abort();
+  await assert.rejects(run, /stopped/);
+  assert.equal(cleaned, true);
+});
+
+test('program workspace persists through projects and rejects overlapping tiles', async (t) => {
+  const view = await mount(t);
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  const code = workspace(motor('hub-one', 40));
+  await act(() => view.api.updateProgram(tile.id, 'Train', code));
+  const saved = view.api.snapshotProject('Programs');
+  const parsed = project.parseProject(project.serializeProject(saved));
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(parsed.programs?.[0].workspace)),
+    code
+  );
+  assert.equal(parsed.programs?.[0].title, 'Train');
+  await act(() => view.api.restoreProject(parsed));
+  assert.equal(view.api.programs[0].title, 'Train');
+  assert.equal(view.api.projectDirty, false);
+  assert.equal(
+    project.parseProject(JSON.stringify({ ...saved, programs: undefined }))
+      .programs?.length,
+    0
+  );
+  assert.throws(
+    () =>
+      project.validateProject({
+        ...saved,
+        programs: [...saved.programs!, { ...saved.programs![0], id: 'other' }],
+      }),
+    /layout/
+  );
+});
+
+test('event blocks and variables survive project export and import', async (t) => {
+  const view = await mount(t);
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  const code = {
+    ...workspace({
+      type: 'wcp_when_battery',
+      fields: {
+        TARGET: target('one', '$hub'),
+        VALUE: 30,
+        OP: 'LT',
+        POLICY: 'QUEUE',
+      },
+      inputs: {
+        DO: {
+          block: {
+            type: 'math_change',
+            fields: { VAR: { id: 'n' } },
+            inputs: { DELTA: number(1) },
+          },
+        },
+      },
+    }),
+    variables: [{ id: 'n', name: 'counter' }],
+  };
+  await act(() => view.api.updateProgram(tile.id, 'Count', code));
+  const saved = view.api.snapshotProject('Events');
+  const parsed = project.parseProject(project.serializeProject(saved));
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(parsed.programs?.[0].workspace)),
+    code
+  );
+  await act(() => view.api.restoreProject(parsed));
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(view.api.programs[0].workspace)),
+    code
+  );
+});
+
+test('interpreter handles multi-hub sensors, branches, and cancellable waits', async () => {
+  const sensor = {
+    type: 'wcp_distance',
+    fields: { TARGET: target('one', 'B') },
+  };
+  const code = workspace({
+    type: 'controls_if',
+    inputs: {
+      IF0: {
+        block: {
+          type: 'logic_compare',
+          fields: { OP: 'LT' },
+          inputs: { A: { block: sensor }, B: number(10) },
+        },
+      },
+      DO0: { block: motor('two', 60) },
+    },
+    next: { block: wait(60, motor('two', 90)) },
+  });
+  assert.deepEqual(
+    programReferences(code)
+      .map(({ uuid }) => uuid)
+      .sort(),
+    ['one', 'two']
+  );
+  const controller = new AbortController();
+  const calls: number[] = [];
+  const run = runProgram(
+    code,
+    {
+      sensor: async () => 5,
+      led: async () => {},
+      motor: async (_, speed) => {
+        calls.push(speed);
+        controller.abort();
+      },
+    },
+    controller.signal
+  );
+  await assert.rejects(run, /stopped/);
+  assert.deepEqual(calls, [60]);
+});
+
+test('disabled blocks never command their selected devices', async () => {
+  const code = workspace({
+    ...motor('one', 50, motor('two', 30)),
+    disabledReasons: ['MANUALLY_DISABLED'],
+  });
+  assert.deepEqual(
+    programReferences(code).map(({ uuid }) => uuid),
+    ['two']
+  );
+  const calls: string[] = [];
+  await runProgram(
+    code,
+    {
+      sensor: async () => 0,
+      led: async () => {},
+      motor: async (item) => {
+        calls.push(item.uuid);
+      },
+    },
+    new AbortController().signal
+  );
+  assert.deepEqual(calls, ['two']);
+});
+
+test('a program reads a shared sensor and controls a motor on another hub', async (t) => {
+  const view = await mount(t);
+  const first = fakeHub('hub-one');
+  await act(() => view.api.addHub());
+  const sensorControl = await create(view, 'distance', 'B');
+  const second = fakeHub('second');
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  const sensor = {
+    type: 'wcp_distance',
+    fields: { TARGET: target('hub-one', 'B') },
+  };
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Sensor',
+      workspace({
+        type: 'controls_if',
+        inputs: {
+          IF0: {
+            block: {
+              type: 'logic_compare',
+              fields: { OP: 'LT' },
+              inputs: { A: { block: sensor }, B: number(10) },
+            },
+          },
+          DO0: { block: motor('second', 42, wait(60)) },
+        },
+      })
+    )
+  );
+  await act(() => view.api.startProgram(tile.id));
+  await act(() => {
+    first.devices.B.emit('distance', { distance: 5 });
+  });
+  await act(() => pause(100));
+  assert.deepEqual(
+    second.devices.A.speeds.map(([speed]) => speed),
+    [42]
+  );
+  assert.equal(
+    first.subscriptions.filter(([port]) => port === first.devices.B.portId)
+      .length,
+    1
+  );
+  await act(() => view.api.stopProgram(tile.id));
+  assert.equal(
+    first.unsubscriptions.filter(([port]) => port === first.devices.B.portId)
+      .length,
+    0
+  );
+  await act(() => view.api.remove(sensorControl.id));
+  assert.equal(
+    first.unsubscriptions.filter(([port]) => port === first.devices.B.portId)
+      .length,
+    1
+  );
+});
+
+test('stopping a program prevents later motor commands and stops its commanded motor', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Train',
+      workspace(motor(hub.uuid, 50, wait(1, motor(hub.uuid, 80))))
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [50]
+  );
+  await act(() => view.api.stopProgram(tile.id));
+  await act(() => pause(100));
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [50, 0]
+  );
+  assert.equal(view.api.programStates.get(tile.id)?.running, false);
+});
+
+test('program stop failures are reported without restarting the program', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Train',
+      workspace(motor(hub.uuid, 20, wait(60)))
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  hub.devices.A.setSpeed = async () => {
+    throw new Error('Motor stop failed');
+  };
+  await act(async () => {
+    await assert.rejects(view.api.stopProgram(tile.id), /Motor stop failed/);
+  });
+  assert.equal(view.api.programStates.get(tile.id)?.running, false);
+  assert.match(
+    view.api.programStates.get(tile.id)?.error ?? '',
+    /Motor stop failed/
+  );
+});
+
+test('disconnecting a referenced hub stops a multi-hub program and its reachable motor', async (t) => {
+  const view = await mount(t);
+  const first = fakeHub('first');
+  await act(() => view.api.addHub());
+  const second = fakeHub('second');
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Both',
+      workspace(motor('first', 35, wait(60, motor('second', 40))))
+    )
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  await act(async () => {
+    await second.disconnect();
+    await pause(20);
+  });
+  assert.deepEqual(
+    first.devices.A.speeds.map(([speed]) => speed),
+    [35, 0]
+  );
+  assert.equal(second.devices.A.speeds.length, 0);
+  assert.match(
+    view.api.programStates.get(tile.id)?.error ?? '',
+    /unavailable/i
+  );
+});
+
+test('Stop All cancels a program command queued behind manual motor work', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  const control = await create(view);
+  const sent: number[] = [];
+  let release!: () => void;
+  hub.devices.A.setSpeed = async (speed) => {
+    sent.push(speed);
+    if (speed === 20)
+      await new Promise<void>((resolve) => {
+        release = resolve;
+      });
+    return lego.CONSTS.CommandFeedback.EXECUTION_COMPLETED;
+  };
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(tile.id, 'Queued', workspace(motor(hub.uuid, 60)))
+  );
+  let manual!: Promise<void | undefined>;
+  await act(async () => {
+    manual = view.api.speed(control.id, 20);
+    await pause(10);
+  });
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(10);
+  });
+  let stopped!: Promise<void>;
+  await act(async () => {
+    stopped = view.api.stopAll();
+    await pause(10);
+  });
+  await act(async () => {
+    release();
+    await Promise.all([manual, stopped]);
+  });
+  assert.deepEqual(sent, [20, 0]);
+  assert.equal(view.api.programStates.get(tile.id)?.running, false);
+});
+
+test('tiles run independently and stopping one can override a newer manual command', async (t) => {
+  const view = await mount(t);
+  const first = fakeHub('hub-one');
+  await act(() => view.api.addHub());
+  const manual = await create(view);
+  const second = fakeHub('second');
+  await act(() => view.api.addHub());
+  let firstTile!: ReturnType<typeof view.api.addProgram>;
+  let secondTile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    firstTile = view.api.addProgram();
+    secondTile = view.api.addProgram();
+  });
+  await act(() => {
+    view.api.updateProgram(
+      firstTile.id,
+      'First',
+      workspace(motor('hub-one', 25, wait(60)))
+    );
+    view.api.updateProgram(
+      secondTile.id,
+      'Second',
+      workspace(motor('second', 35, wait(60)))
+    );
+  });
+  await act(async () => {
+    await Promise.all([
+      view.api.startProgram(firstTile.id),
+      view.api.startProgram(secondTile.id),
+    ]);
+    await pause(30);
+  });
+  await act(() => view.api.speed(manual.id, 70));
+  await act(() => view.api.stopProgram(firstTile.id));
+  assert.deepEqual(
+    first.devices.A.speeds.map(([speed]) => speed),
+    [25, 70, 0]
+  );
+  assert.deepEqual(
+    second.devices.A.speeds.map(([speed]) => speed),
+    [35]
+  );
+  assert.equal(view.api.programStates.get(secondTile.id)?.running, true);
+  await act(() => view.api.stopProgram(secondTile.id));
+});

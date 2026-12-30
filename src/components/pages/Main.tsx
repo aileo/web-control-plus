@@ -31,6 +31,7 @@ import {
   useSelectBoard,
   useSelectedBoardId,
   useUpdateBoardSettings,
+  usePrograms,
 } from '../../core/hooks';
 import errorMessage from '../../utils/error-message';
 import Grid from '../modules/board/Grid';
@@ -51,6 +52,7 @@ function Main() {
   const select = useSelectBoard();
   const updateSettings = useUpdateBoardSettings();
   const remove = useRemoveBoard();
+  const programs = usePrograms();
   const board = boards.find((item) => item.id === selected)!;
   const [dialog, setDialog] = useState<'settings' | 'remove' | null>(null);
   const [name, setName] = useState('');
@@ -355,7 +357,11 @@ function Main() {
               disabled={boards.length === 1}
               onClick={() => {
                 setError('');
-                if (board.controlIds.length) setDialog('remove');
+                if (
+                  board.controlIds.length ||
+                  programs.some((program) => program.boardId === board.id)
+                )
+                  setDialog('remove');
                 else void removeSelected();
               }}
             >

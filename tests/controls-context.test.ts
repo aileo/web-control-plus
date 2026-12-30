@@ -466,6 +466,27 @@ test('failed safety stops keep controls on removal or rebinding for an explicit 
   assert.equal(view.api.controls.size, 0);
 });
 
+test('Stop All stops connected motors without controls and ignores sensors', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  hub.devices.D = fakeDevice('D');
+  hub.devices.B = fakeDevice('B', DeviceType.COLOR_DISTANCE_SENSOR);
+  hub.ports.push('D', 'B');
+  await act(() => view.api.addHub());
+
+  await act(() => view.api.stopAll());
+
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [0]
+  );
+  assert.deepEqual(
+    hub.devices.D.speeds.map(([speed]) => speed),
+    [0]
+  );
+  assert.equal(hub.devices.B.speeds.length, 0);
+});
+
 test('Stop All retries motors unless feedback confirms stop completion', async (t) => {
   const feedback = lego.CONSTS.CommandFeedback;
   for (const [label, result, status] of [

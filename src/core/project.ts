@@ -1,8 +1,10 @@
 import { controlOptions, validateControlShortcuts } from './controls';
 import { isBoardColor } from './board-colors';
 import { canPlace, isSupportedSize } from './control-layout';
+import type { ProgramTile } from './program';
 import type {
   Board,
+  BoardOccupant,
   Control,
   ControlType,
   DeviceInfo,
@@ -39,6 +41,7 @@ export type ProjectSnapshot = {
   controls: Control[];
   hubs: ProjectHub[];
   devices: ProjectDevice[];
+  programs?: ProgramTile[];
 };
 
 export type SavedProject = {
@@ -293,6 +296,53 @@ export function validateProject(value: unknown): ProjectSnapshot {
     throw new Error('Project contains unassigned controls');
   }
 
+  if (value.programs !== undefined && !Array.isArray(value.programs)) {
+    throw new Error('Project programs are invalid');
+  }
+  const programIds = new Set<string>();
+  const programOccupancy = new Map<string, Map<string, BoardOccupant>>();
+  boards.forEach((board) => {
+    const occupants = new Map<string, BoardOccupant>();
+    board.controlIds.forEach((id) => occupants.set(id, controlsById.get(id)!));
+    programOccupancy.set(board.id, occupants);
+  });
+  const programs = (value.programs ?? []).map((entry: unknown) => {
+    if (
+      !isRecord(entry) ||
+      typeof entry.id !== 'string' ||
+      !entry.id ||
+      programIds.has(entry.id) ||
+      controlsById.has(entry.id) ||
+      typeof entry.boardId !== 'string' ||
+      !boardIds.has(entry.boardId) ||
+      typeof entry.title !== 'string' ||
+      !entry.title.trim() ||
+      entry.title.trim().length > 80 ||
+      entry.w !== 2 ||
+      entry.h !== 2 ||
+      !isRecord(entry.workspace)
+    ) {
+      throw new Error('Project contains an invalid program');
+    }
+    const tile = {
+      id: entry.id,
+      boardId: entry.boardId,
+      title: entry.title.trim(),
+      x: entry.x as number,
+      y: entry.y as number,
+      w: entry.w,
+      h: entry.h,
+      workspace: entry.workspace,
+    };
+    const occupancy = programOccupancy.get(tile.boardId)!;
+    if (!canPlace(occupancy, tile)) {
+      throw new Error('Project contains an invalid program layout');
+    }
+    programIds.add(tile.id);
+    occupancy.set(tile.id, tile);
+    return tile;
+  });
+
   return {
     format: PROJECT_FORMAT,
     version: PROJECT_VERSION,
@@ -302,6 +352,7 @@ export function validateProject(value: unknown): ProjectSnapshot {
     controls: [...controlsById.values()],
     hubs,
     devices,
+    programs,
   };
 }
 
@@ -330,6 +381,7 @@ export function projectContentKey(snapshot: ProjectSnapshot): string {
     controls: validated.controls,
     hubs: validated.hubs,
     devices: validated.devices,
+    programs: validated.programs,
   });
 }
 
@@ -457,7 +509,8 @@ export function createProjectSnapshot(
   boards: Board[],
   selectedBoardId: string,
   controls: Iterable<Control>,
-  hardware: ProjectHardware = { hubs: [], devices: [] }
+  hardware: ProjectHardware = { hubs: [], devices: [] },
+  programs: readonly ProgramTile[] = []
 ): ProjectSnapshot {
   const controlList = [...controls];
   const hubs = [...hardware.hubs];
@@ -497,5 +550,6 @@ export function createProjectSnapshot(
     controls: controlList,
     hubs,
     devices,
+    programs,
   });
 }
