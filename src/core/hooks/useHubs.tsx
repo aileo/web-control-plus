@@ -11,11 +11,13 @@ import tinycolor from 'tinycolor2';
 import lego, { CONSTS } from '../clients/lego';
 import { hubColorPalette } from '../clients/hub-colors';
 import type { RgbColor } from '../clients/hub-colors';
-import type { HubInfo, RawDevice, RawHub } from '../types';
+import type { HubInfo, HubSystemInfo, RawDevice, RawHub } from '../types';
 import type { ProjectHub } from '../project';
 import logger from '../../utils/logger';
 import contextHook from './context-hook';
 
+type HubChange = 'attach' | 'detach';
+type HubListener = (system: HubSystemInfo, change?: HubChange) => void;
 type HubSession = {
   hub: RawHub;
   sensors: Map<number, RawDevice>;
@@ -23,6 +25,7 @@ type HubSession = {
   color: string;
   colorName: string;
   lightRgb: RgbColor;
+  listeners: Set<HubListener>;
   timer?: ReturnType<typeof setTimeout>;
   onAttach: (device: RawDevice) => void;
   onDetach: (device: RawDevice) => void;
@@ -40,6 +43,12 @@ type HubContextValue = {
   hubs: Map<string, HubInfo>;
   error: unknown;
   connecting: boolean;
+  watchSystem: (
+    uuid: string,
+    connectionOrder: number,
+    listener: HubListener
+  ) => () => void;
+  isHubCurrent: (uuid: string, connectionOrder: number) => boolean;
   restoreProjectHubs: (projectHubs: readonly ProjectHub[]) => () => void;
   addHub: () => Promise<RawHub>;
   replaceOfflineHub: (oldUuid: string, newUuid: string) => void;
@@ -127,6 +136,7 @@ export function HubsProvider({ children }: PropsWithChildren) {
         Promise.resolve(unsubscribe).catch(reportError);
       });
       session.sensors.clear();
+      session.listeners.clear();
     },
     [reportError]
   );
@@ -151,9 +161,37 @@ export function HubsProvider({ children }: PropsWithChildren) {
 
     // Publish the current live metadata for a hub.
     function publish(hub: RawHub): void {
-      const info = hubInfo(hub, getSession(hub.uuid));
+      const session = getSession(hub.uuid);
+      const info = hubInfo(hub, session);
+      session.listeners.forEach((listener) => listener(info.system));
       setHubs((previous) => new Map(previous).set(hub.uuid, info));
     }
+
+    const watchSystem: HubContextValue['watchSystem'] = (
+      uuid,
+      connectionOrder,
+      listener
+    ) => {
+      const session = getSession(uuid);
+      if (!session.hub.connected || session.connectionOrder !== connectionOrder)
+        throw new Error('Hub disconnected');
+      session.listeners.add(listener);
+      listener(hubInfo(session.hub, session).system);
+      return () => {
+        session.listeners.delete(listener);
+      };
+    };
+    const isHubCurrent: HubContextValue['isHubCurrent'] = (
+      uuid,
+      connectionOrder
+    ) => {
+      const session = lifecycle.current.sessions.get(uuid);
+      return Boolean(
+        lifecycle.current.mounted &&
+        session?.hub.connected &&
+        session.connectionOrder === connectionOrder
+      );
+    };
 
     // Mark a known hub offline without removing its saved metadata.
     function markOffline(uuid: string): void {
@@ -202,6 +240,7 @@ export function HubsProvider({ children }: PropsWithChildren) {
         color: assignedColor.hex,
         colorName: assignedColor.name,
         lightRgb: assignedColor.rgb,
+        listeners: new Set(),
         onAttach: () => undefined,
         onDetach: () => undefined,
         onDisconnect: () => undefined,
@@ -245,12 +284,18 @@ export function HubsProvider({ children }: PropsWithChildren) {
       }
 
       session.onAttach = (device) => {
+        if (isCurrent()) {
+          const { system } = hubInfo(hub, session);
+          session.listeners.forEach((listener) => listener(system, 'attach'));
+        }
         void attach(device).catch(reportError);
       };
       session.onDetach = (device) => {
         session.sensors.delete(device.portId);
         if (isCurrent()) {
           try {
+            const { system } = hubInfo(hub, session);
+            session.listeners.forEach((listener) => listener(system, 'detach'));
             refresh();
           } catch (cause) {
             reportError(cause);
@@ -411,6 +456,8 @@ export function HubsProvider({ children }: PropsWithChildren) {
       hubs,
       error,
       connecting,
+      watchSystem,
+      isHubCurrent,
       restoreProjectHubs,
       addHub,
       replaceOfflineHub,
@@ -475,3 +522,5 @@ export const useDisconnectHub = hookFactory('disconnectHub');
 export const useShutdownHub = hookFactory('shutdownHub');
 export const useSetHubColor = hookFactory('setHubColor');
 export const useGetHubLightRgb = hookFactory('getHubLightRgb');
+export const useWatchHubSystem = hookFactory('watchSystem');
+export const useIsHubCurrent = hookFactory('isHubCurrent');

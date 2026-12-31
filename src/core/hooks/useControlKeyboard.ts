@@ -53,6 +53,19 @@ function targetIsNativeButton(target: EventTarget | null): boolean {
   );
 }
 
+export function canHandleKeyboardShortcut(event: KeyboardEvent): boolean {
+  return !(
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey ||
+    document.querySelector(dialogSelector) ||
+    targetIsEditable(event.target) ||
+    ([' ', 'Enter'].includes(event.key) && targetIsNativeButton(event.target))
+  );
+}
+
 // Build a stable key for one device connection.
 function connectionKey({ uuid, port, connectionId }: ControlTarget): string {
   return JSON.stringify([uuid, port, connectionId]);
@@ -111,17 +124,7 @@ export function useControlKeyboard({
       const token = event.code || key;
       if (current.keyPresses.has(token)) return;
       current.keyPresses.set(token, []);
-      if (
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.metaKey ||
-        document.querySelector(dialogSelector) ||
-        targetIsEditable(event.target) ||
-        ([' ', 'Enter'].includes(key) && targetIsNativeButton(event.target))
-      )
-        return;
+      if (!canHandleKeyboardShortcut(event)) return;
       const matches = new Map<string, KeyPressEntry>();
       controlsForBoard(selectedRef.current).forEach((control) => {
         const binding = controlShortcuts(control).find(

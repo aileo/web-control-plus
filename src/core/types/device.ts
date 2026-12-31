@@ -12,6 +12,7 @@ export type DeviceEvents = {
   distance?: number[];
   color?: number[];
   tilt?: number[];
+  rotation?: number[];
 };
 
 export type LightSelection = {

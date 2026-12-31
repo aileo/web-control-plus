@@ -178,7 +178,7 @@ test('the footer stop immediately stops motors running on different tabs', async
   const second = await create(view, 'slider', 'D');
   await act(() => view.api.speed(second.id, 30));
   const stop = button(
-    'Stop all motors',
+    'Stop all programs and motors',
     present(document.querySelector('footer'))
   );
   await act(() => stop.focus());

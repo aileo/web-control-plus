@@ -40,12 +40,12 @@ hub controls and dialogs. Select **Exit fullscreen** or press Escape to return.
 Use the board tabs to add or switch boards. The selected tab's gear lets you
 rename the board, choose a tab color, or remove it. Each board has its own
 layout and shortcuts, while connected hubs are shared. Removing a
-populated board requires confirmation and stops its motor controls. The
-red **Stop all motors** button is always available in the footer and acts
+populated board requires confirmation and stops its motor controls and programs. The
+red **Stop all** button is always available in the footer and acts
 immediately, without confirmation.
 
 **Save project** and **Open project** keep named snapshots in this browser,
-including all board tabs, preset colors, layouts, and controls. Saved projects
+including all board tabs, preset colors, layouts, controls, and programs. Saved projects
 can be opened offline; live hardware state is not saved.
 
 Switching boards releases momentary inputs; fixed-speed motors keep running.
@@ -55,7 +55,7 @@ physical motion. It clears on a confirmed stop or disconnect.
 The header's **Download saved project** icon exports the active project's last
 saved version as a `.wcp.json` file. Save first to include any unsaved edits.
 The file uses the saved project's name and includes all boards, the selected
-tab, controls, and saved hardware inventory—not live connection or motor state.
+tab, controls, programs, and saved hardware inventory—not live connection or motor state.
 
 Use **Import project** above the local saves in the Open Project dialog.
 Import validates the `.wcp.json` file, then opens and saves it in this browser
@@ -73,7 +73,7 @@ without the tick, help returns when you refresh.
 The background is a mosaic of pale, colored LEGO plates. It stays the same
 while you build and changes when you refresh; controls can cross plate edges.
 
-Drag a tile's move or resize handle with a mouse or touch to arrange it.
+Drag a control tile's move or resize handle with a mouse or touch to arrange it.
 Occupied spaces and positions outside the board cannot be used.
 
 Use the **gear** to rename a tile, change its behavior, or remove it.
@@ -85,8 +85,66 @@ keys, and connection behavior, using the same numbered steps as the help tile.
 Its Close button leaves the instruction tile and visibility preference unchanged.
 Dismissal and **Do not show again** are available on the instruction tile only.
 
-**Controls, their settings/key bindings, and layout last only until you refresh
+**Controls, programs, their settings/key bindings, and layout last only until you refresh
 the page.** Only the help visibility preference is remembered.
+
+## Program tiles
+
+Use the **Add program** icon in the header to create a program on the selected
+board and open the Blockly editor. To edit it later,
+use the tile's gear. Remove a tile from its editor.
+The centered green play button starts the program and becomes a red stop button
+while running. Referenced hubs appear at the bottom of the tile; disconnected
+hubs remain listed with an offline indicator.
+Actions can set motor speed, stop a motor, or set a hub light color; sensor
+blocks read distance or an X, Y, or Z tilt angle. Choose a hub and port on each
+block. Combine them with repeat, while running, if/else, comparisons, and wait
+blocks, variables, and arithmetic. Variables reset when a tile is restarted.
+Action, sensor, event and timing blocks include pictograms alongside their labels.
+The toolbox uses fixed group headings and icon-labeled categories, so no groups
+need expanding before choosing blocks.
+Only blocks supported by currently connected hubs and devices appear in the
+toolbox; it updates as hardware connects or disconnects without clearing edits.
+Existing blocks referencing offline hardware remain in the program.
+Wait accepts 0–3600 seconds; repeat accepts whole counts up to 10,000.
+Sensor blocks wait briefly for a reading and report an error if none arrives.
+
+Event blocks can react to a detected color, distance or tilt threshold, a
+motor's measured rotation, hub battery, current, voltage or signal strength,
+and a device attaching to or detaching from a hub. Separate keyboard event
+blocks react to pressing or releasing letters, digits and arrow keys.
+A release fires only after an eligible press while the program is armed;
+losing window focus cancels pending releases. They ignore repeated keydown events,
+typing in editable fields, open dialogs or menus, and browser shortcut
+modifiers; a key already handled by a manual control does not trigger a program.
+Available choices depend
+on connected hardware; motor movement requires rotation feedback and is
+detected after the first encoder reading establishes a baseline. Hub system
+readings refresh approximately once a second. Choose **Run** to arm a tile;
+its startup blocks run once while event listeners remain active until stopped.
+Already-matching conditions fire when armed and fire again after they stop
+matching and then match again. Attachment and rotation events fire on changes.
+
+Each listener chooses how to handle events arriving while its handler is
+running: ignore them, queue them, run in parallel, or restart the handler.
+The default is ignore. A queue holds at most 32 events and parallel listeners
+run at most four handlers; overflowing either limit stops the tile with an
+error. Restart cancels the previous handler and prevents its queued commands,
+but does not undo motor commands that were already sent. At most 32 cancelled
+handlers may remain pending. Variables are shared by handlers in the same
+tile run, start at zero, and reset when restarted; concurrent handlers can
+change the same variables.
+
+Each tile runs independently, including across hubs and alongside manual
+controls. A tile remains running after its initial sequence finishes until stopped.
+The latest motor command wins. Stopping a tile
+or a referenced device disconnect stops the motors that tile commanded where
+they are still reachable; this stop can override a newer manual or program
+command. Stop failures and unavailable hubs or devices are reported on the
+tile. **Stop all** cancels every program and requests a
+stop on all connected motors. Programs never restart automatically after a
+disconnect or project open. Save the project to preserve program tiles and
+their Blockly blocks; downloads and imports include them.
 
 ## Controls and settings
 
@@ -114,7 +172,7 @@ Servo tiles for the same motor attachment share one virtual zero and requested
 angle. Each tile uses its own bounds for the targets it sends.
 In Servo settings, enable **Auto return to center** to request 0° when you
 release an arrow or slider. It is off by default.
-To interrupt a Servo slider move, use **Stop all motors** in the footer.
+To interrupt a Servo slider move, use **Stop all** in the footer.
 Place the motor at the intended zero before choosing **Servo**. The requested
 angle starts at 0°, without sending a motion command or seeking mechanical stops.
 The tile shows the requested angle, not a measured position. The bounds limit

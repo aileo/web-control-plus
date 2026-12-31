@@ -29,6 +29,7 @@ import {
   useProjectSnapshot,
   useRestoreProject,
   useSetActiveLocalSave,
+  usePrograms,
 } from '../../../core/hooks';
 import errorMessage from '../../../utils/error-message';
 import {
@@ -77,6 +78,7 @@ function ProjectActions() {
   const { t } = useI18n();
   const hubs = useHubs();
   const allControls = useAllControls();
+  const programs = usePrograms();
   const snapshotProject = useProjectSnapshot();
   const restoreProject = useRestoreProject();
   const markProjectSaved = useMarkProjectSaved();
@@ -89,7 +91,8 @@ function ProjectActions() {
   const projectBusy = useProjectBusy();
   const hasSaveSource =
     [...hubs.values()].some((hub) => hub.online) ||
-    [...allControls.values()].some((control) => Boolean(control.uuid));
+    [...allControls.values()].some((control) => Boolean(control.uuid)) ||
+    programs.length > 0;
   const hasSaveSourceRef = useRef(hasSaveSource);
   hasSaveSourceRef.current = hasSaveSource;
 

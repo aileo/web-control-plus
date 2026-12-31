@@ -1,6 +1,6 @@
 {
   "name": "web-control-plus",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "description": "Web interface to control Lego hubs",
   "scripts": {
@@ -23,6 +23,7 @@
     "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^9.5.0",
     "@mui/material": "^9.5.0",
+    "blockly": "^13.5.1",
     "buffer": "^6.0.3",
     "events": "^3.3.0",
     "node-poweredup": "10.1.0",

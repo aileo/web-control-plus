@@ -50,6 +50,7 @@ export function resetHardware() {
 export const { DeviceType, HubType } = lego.CONSTS;
 
 type SourceModules = {
+  i18n: typeof import('../../src/i18n.tsx');
   'components/Footer': typeof import('../../src/components/Footer.tsx');
   'components/FullscreenButton': typeof import('../../src/components/FullscreenButton.tsx');
   'components/Header': typeof import('../../src/components/Header.tsx');
@@ -81,6 +82,7 @@ type SourceModules = {
   'core/project': typeof import('../../src/core/project.ts');
   'core/project-export': typeof import('../../src/core/project-export.ts');
   'core/project-import': typeof import('../../src/core/project-import.ts');
+  'core/program-blocks': typeof import('../../src/core/program-blocks.ts');
   'utils/deviceTypes': typeof import('../../src/utils/device-types/index.ts');
   'theme/colors': typeof import('../../src/theme/colors.ts');
 };
@@ -186,7 +188,9 @@ export function createSourceLoader({
       'clearTimeout',
       'window',
       'document',
+      'navigator',
       'HTMLElement',
+      'SVGElement',
       'HTMLInputElement',
       'Element',
       'Node',
@@ -196,6 +200,7 @@ export function createSourceLoader({
       'requestAnimationFrame',
       'Error',
       'AbortController',
+      'AbortSignal',
     ] as const) {
       if (!Object.hasOwn(globals, globalName)) {
         Object.defineProperty(context, globalName, {
@@ -390,12 +395,15 @@ export async function mount(
     'window',
     'document',
     'HTMLElement',
+    'SVGElement',
     'HTMLInputElement',
     'Element',
     'Node',
     'DocumentFragment',
     'ShadowRoot',
+    'FocusEvent',
     'MouseEvent',
+    'PointerEvent',
     'KeyboardEvent',
   ] as const;
   for (const name of names)
@@ -445,6 +453,13 @@ export async function mount(
       removeBoard: controls.useRemoveBoard(),
       replaceOfflineHub: controls.useReplaceOfflineHubControls(),
       stopAll: controls.useStopAll(),
+      programs: controls.usePrograms(),
+      programStates: controls.useProgramStates(),
+      addProgram: controls.useAddProgram(),
+      updateProgram: controls.useUpdateProgram(),
+      removeProgram: controls.useRemoveProgram(),
+      startProgram: controls.useStartProgram(),
+      stopProgram: controls.useStopProgram(),
       snapshotProject: controls.useProjectSnapshot(),
       restoreProject: controls.useRestoreProject(),
       activeLocalSave: controls.useActiveLocalSave(),
