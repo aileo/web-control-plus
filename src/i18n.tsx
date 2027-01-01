@@ -7,9 +7,11 @@ import React, {
   useMemo,
   useState,
 } from 'react';
-import { MenuItem, Select } from '@mui/material';
+import { Alert, MenuItem, Select } from '@mui/material';
 import en from './locales/en.json';
 import fr from './locales/fr.json';
+import type { ControlType } from './core/types';
+import logger from './utils/logger';
 import {
   detectLocale,
   LANGUAGE_PREFERENCE_KEY,
@@ -20,6 +22,33 @@ export { detectLocale, LANGUAGE_PREFERENCE_KEY } from './i18n-core';
 export type { Locale } from './i18n-core';
 
 export type MessageKey = keyof typeof en;
+
+export const controlLabelKeys: Record<ControlType, MessageKey> = {
+  slider: 'motorSlider',
+  arrows: 'motorArrows',
+  stop: 'stopControl',
+  distance: 'distance',
+  color: 'color',
+  tilt: 'tilt',
+  brightness: 'brightness',
+  power: 'power',
+  palette: 'colorPalette',
+  customColor: 'customColor',
+};
+
+export const colorLabelKeys: Record<number, MessageKey> = {
+  0: 'programBlack',
+  1: 'programPink',
+  2: 'programPurple',
+  3: 'programBlue',
+  4: 'programLightBlue',
+  5: 'programCyan',
+  6: 'programGreen',
+  7: 'programYellow',
+  8: 'programOrange',
+  9: 'programRed',
+  10: 'programWhite',
+};
 
 export const LOCALE_REGISTRY: Record<
   Locale,
@@ -51,20 +80,41 @@ const defaultI18nValue: I18nContextValue = {
 const I18nContext = createContext<I18nContextValue>(defaultI18nValue);
 
 export function I18nProvider({ children }: React.PropsWithChildren) {
-  const [locale, setLocaleState] = useState<Locale>(() =>
-    detectLocale(
-      window.localStorage.getItem(LANGUAGE_PREFERENCE_KEY),
-      navigator.languages?.length ? navigator.languages : [navigator.language]
-    )
-  );
+  const [preference, setPreference] = useState<{
+    locale: Locale;
+    error: 'read' | 'write' | null;
+  }>(() => {
+    const { navigator } = window;
+    const languages = navigator.languages?.length
+      ? navigator.languages
+      : [navigator.language];
+    try {
+      return {
+        locale: detectLocale(
+          window.localStorage.getItem(LANGUAGE_PREFERENCE_KEY),
+          languages
+        ),
+        error: null,
+      };
+    } catch (cause) {
+      logger.error('Cannot read language preference', cause);
+      return { locale: detectLocale(null, languages), error: 'read' };
+    }
+  });
+  const { locale, error } = preference;
 
   useEffect(() => {
     document.documentElement.lang = locale;
   }, [locale]);
 
   const setLocale = useCallback((nextLocale: Locale) => {
-    setLocaleState(nextLocale);
-    window.localStorage.setItem(LANGUAGE_PREFERENCE_KEY, nextLocale);
+    try {
+      window.localStorage.setItem(LANGUAGE_PREFERENCE_KEY, nextLocale);
+      setPreference({ locale: nextLocale, error: null });
+    } catch (cause) {
+      logger.error('Cannot save language preference', cause);
+      setPreference({ locale: nextLocale, error: 'write' });
+    }
   }, []);
 
   const t = useCallback(
@@ -83,39 +133,20 @@ export function I18nProvider({ children }: React.PropsWithChildren) {
     () => ({ locale, setLocale, t }),
     [locale, setLocale, t]
   );
-  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+  return (
+    <I18nContext.Provider value={value}>
+      {error && (
+        <Alert severity="warning">
+          {t(error === 'read' ? 'languageReadError' : 'languageSaveError')}
+        </Alert>
+      )}
+      {children}
+    </I18nContext.Provider>
+  );
 }
 
 export function useI18n() {
   return useContext(I18nContext);
-}
-
-export function translateControlLabel(label: string): string {
-  const map: Record<string, MessageKey> = {
-    'Motor slider': 'motorSlider',
-    'Motor arrows': 'motorArrows',
-    Stop: 'stopControl',
-    Distance: 'distance',
-    Color: 'color',
-    Tilt: 'tilt',
-    Brightness: 'brightness',
-    'On/Off': 'power',
-    'Color palette': 'colorPalette',
-    'Custom color': 'customColor',
-  };
-  const key = map[label];
-  if (!key) return label;
-  // The locale selection is handled by the provider in normal UI usage.
-  const locale =
-    typeof window !== 'undefined'
-      ? detectLocale(
-          window.localStorage.getItem(LANGUAGE_PREFERENCE_KEY),
-          navigator.languages?.length
-            ? navigator.languages
-            : [navigator.language]
-        )
-      : 'en';
-  return LOCALE_REGISTRY[locale].messages[key] ?? en[key];
 }
 
 function LocaleFlag({ code }: { code: Locale }) {

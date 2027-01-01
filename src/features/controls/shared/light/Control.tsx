@@ -18,6 +18,7 @@ import colors from '../../../../core/lego-colors';
 import Brightness from './Brightness';
 import CustomColor from './CustomColor';
 import ControlError from '../Error';
+import { colorLabelKeys, useI18n } from '../../../../i18n';
 
 const swatches = Object.entries(colors).filter(([code]) => Number(code) !== 0);
 // Provide an empty input renderer when a light control has no extra settings.
@@ -33,6 +34,7 @@ export function PowerFace({
   disabled?: boolean;
   onChange?: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <Box sx={{ display: 'grid', placeItems: 'center', width: '100%' }}>
       <Switch
@@ -43,7 +45,7 @@ export function PowerFace({
         color="success"
         // Decorative previews share the face, but have no native input.
         slots={onChange ? undefined : { input: noInput }}
-        slotProps={{ input: { role: 'switch', 'aria-label': 'Light power' } }}
+        slotProps={{ input: { role: 'switch', 'aria-label': t('lightPower') } }}
         sx={{
           width: 80,
           maxWidth: '100%',
@@ -80,10 +82,11 @@ export function PaletteFace({
   disabled?: boolean;
   onChange?: (color: string | number) => void;
 }) {
+  const { t } = useI18n();
   return (
     <Box
       role={onChange ? 'group' : undefined}
-      aria-label={onChange ? 'Light color' : undefined}
+      aria-label={onChange ? t('lightColor') : undefined}
       sx={{
         display: 'grid',
         gridTemplateColumns: `repeat(${vertical ? 2 : 5}, minmax(0, 1fr))`,
@@ -97,6 +100,7 @@ export function PaletteFace({
     >
       {swatches.map(([code, color]) => {
         const value = rgb ? color.hex : Number(code);
+        const label = t(colorLabelKeys[Number(code)]);
         const sx: SxProps<Theme> = {
           p: 0,
           width: '100%',
@@ -121,11 +125,11 @@ export function PaletteFace({
           },
         };
         return onChange ? (
-          <Tooltip disableInteractive title={color.label} key={code}>
+          <Tooltip disableInteractive title={label} key={code}>
             <Box
               component="button"
               type="button"
-              aria-label={`Light color: ${color.label}`}
+              aria-label={t('lightColorNamed', { color: label })}
               aria-pressed={selected === value}
               disabled={disabled}
               onClick={() => onChange(value)}
@@ -148,6 +152,7 @@ function LightInputs({
   device,
   connectionId,
 }: LightProps & { connectionId: number }) {
+  const { t } = useI18n();
   const send = useSetControlLight();
   const capabilities = ledCapabilities(device.type.num, device.hubType);
   const { light } = device.commands;
@@ -208,9 +213,9 @@ function LightInputs({
     );
   } else
     return <ControlError error="Device does not support this light control" />;
-  let status = 'Not set yet';
-  if (light?.on === true) status = 'On';
-  if (light?.on === false) status = 'Off';
+  let status = t('lightNotSet');
+  if (light?.on === true) status = t('lightOn');
+  if (light?.on === false) status = t('lightOff');
   return (
     <Box
       sx={{
@@ -228,7 +233,7 @@ function LightInputs({
         role="status"
         sx={{ fontSize: 10, lineHeight: 1.4, textAlign: 'center' }}
       >
-        {pending ? 'Setting light...' : `${status} (app-set)`}
+        {pending ? t('lightSetting') : t('lightAppSet', { status })}
       </Typography>
       <ControlError error={device.lightError} />
     </Box>

@@ -10,6 +10,7 @@ import { legoColors } from '../../../theme/lego';
 import Error from '../shared/Error';
 import useServoRelease from '../shared/useServoRelease';
 import type { ControlOf } from '../../../core/types';
+import { useI18n } from '../../../i18n';
 
 // Render the directional buttons for a motor control.
 export function ArrowsFace({
@@ -33,16 +34,17 @@ export function ArrowsFace({
     value: number
   ) => React.ButtonHTMLAttributes<HTMLButtonElement>;
 }) {
+  const { t } = useI18n();
   const directions = vertical
     ? [
-        { label: 'Forward', value: runSpeed, Icon: ArrowUpward },
-        { label: 'Stop', value: 0, Icon: StopIcon },
-        { label: 'Backward', value: -runSpeed, Icon: ArrowDownward },
+        { label: t('forward'), value: runSpeed, Icon: ArrowUpward },
+        { label: t('stopControl'), value: 0, Icon: StopIcon },
+        { label: t('backward'), value: -runSpeed, Icon: ArrowDownward },
       ]
     : [
-        { label: 'Backward', value: -runSpeed, Icon: ArrowBack },
-        { label: 'Stop', value: 0, Icon: StopIcon },
-        { label: 'Forward', value: runSpeed, Icon: ArrowForward },
+        { label: t('backward'), value: -runSpeed, Icon: ArrowBack },
+        { label: t('stopControl'), value: 0, Icon: StopIcon },
+        { label: t('forward'), value: runSpeed, Icon: ArrowForward },
       ];
   return (
     <Box
@@ -69,8 +71,8 @@ export function ArrowsFace({
             ? 'action.disabledBackground'
             : legoColors.red;
         else if (speed * value > 0) background = 'success.dark';
-        let action = stopOnRelease ? 'Hold to go' : 'Go';
-        if (servo) action = 'Move to';
+        let action = t(stopOnRelease ? 'holdToGo' : 'go');
+        if (servo) action = t('moveTo');
         const face = (
           <Box
             component={preview ? 'span' : 'button'}
@@ -134,9 +136,7 @@ export function ArrowsFace({
             disableInteractive
             key={label}
             title={
-              value === 0
-                ? 'Stop motor'
-                : `${action} ${label.toLowerCase()}${servo ? ' endpoint' : ''}`
+              value === 0 ? t('stopMotor') : `${action} ${label.toLowerCase()}`
             }
           >
             {face}
@@ -297,6 +297,7 @@ function SpeedArrows({ control }: { control: ControlOf<'arrows'> }) {
 }
 
 function ServoArrows({ control }: { control: ControlOf<'arrows'> }) {
+  const { t } = useI18n();
   const {
     state,
     reference,
@@ -376,7 +377,9 @@ function ServoArrows({ control }: { control: ControlOf<'arrows'> }) {
         />
       </Box>
       {!isStep && state?.target != null && (
-        <Typography variant="caption">Requested: {state.target}°</Typography>
+        <Typography variant="caption">
+          {t('requestedAngle', { value: state.target })}
+        </Typography>
       )}
       {!isStep &&
         state &&
@@ -384,12 +387,10 @@ function ServoArrows({ control }: { control: ControlOf<'arrows'> }) {
         !state.active &&
         available &&
         !error && (
-          <Typography variant="caption">
-            Select Servo again to reset zero
-          </Typography>
+          <Typography variant="caption">{t('resetServoZero')}</Typography>
         )}
       {!available && (
-        <Typography variant="caption">Positioning unavailable</Typography>
+        <Typography variant="caption">{t('positioningUnavailable')}</Typography>
       )}
       <Error error={error} />
     </Box>

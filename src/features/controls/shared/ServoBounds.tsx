@@ -5,6 +5,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import { useI18n } from '../../../i18n';
 
 export default function ServoBounds({
   min,
@@ -22,16 +23,14 @@ export default function ServoBounds({
     value: number | '' | boolean
   ) => void;
 }) {
+  const { t } = useI18n();
   return (
     <>
-      <Typography variant="caption">
-        Enter safe bounds in degrees relative to virtual zero. These limits
-        constrain requests, not measured motion.
-      </Typography>
+      <Typography variant="caption">{t('servoBoundsHint')}</Typography>
       {(
         [
-          ['servoMin', 'Minimum angle (degrees)', min],
-          ['servoMax', 'Maximum angle (degrees)', max],
+          ['servoMin', t('servoMin'), min],
+          ['servoMax', t('servoMax'), max],
         ] as const
       ).map(([key, label, value]) => (
         <TextField
@@ -51,7 +50,7 @@ export default function ServoBounds({
         />
       ))}
       <FormControlLabel
-        label="Auto return to center"
+        label={t('autoReturnCenter')}
         control={
           <Checkbox
             checked={autoReturnToCenter}

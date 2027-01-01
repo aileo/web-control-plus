@@ -8,10 +8,11 @@ import {
   usePrograms,
 } from '../../../core/hooks';
 import { useI18n } from '../../../i18n';
-import errorMessage from '../../../utils/error-message';
+import { useErrorMessage } from '../../../utils/error-message';
 import { ProgramEditor } from './ProgramTile';
 
 export default function CreateProgramButton() {
+  const errorMessage = useErrorMessage();
   const { t } = useI18n();
   const addProgram = useAddProgram();
   const programs = usePrograms();

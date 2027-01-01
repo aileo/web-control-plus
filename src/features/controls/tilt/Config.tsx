@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Checkbox, FormControlLabel, TextField } from '@mui/material';
 import type { ControlConfigProps } from '../shared/types';
+import { useI18n } from '../../../i18n';
 
 // Render the roll and pitch axis settings.
 export default function TiltConfig({
@@ -8,6 +9,7 @@ export default function TiltConfig({
   busy,
   setOption,
 }: ControlConfigProps) {
+  const { t } = useI18n();
   return ['roll', 'pitch'].map((axis) => (
     <Box
       key={axis}
@@ -20,7 +22,7 @@ export default function TiltConfig({
     >
       <TextField
         select
-        label={`${axis === 'roll' ? 'Roll' : 'Pitch'} axis`}
+        label={t('axisNamed', { name: t(axis === 'roll' ? 'roll' : 'pitch') })}
         value={options[`${axis}Axis`]}
         disabled={busy}
         slotProps={{ select: { native: true } }}
@@ -36,7 +38,9 @@ export default function TiltConfig({
         ))}
       </TextField>
       <FormControlLabel
-        label={`Reverse ${axis}`}
+        label={t('reverseNamed', {
+          name: t(axis === 'roll' ? 'roll' : 'pitch').toLowerCase(),
+        })}
         control={
           <Checkbox
             checked={options[`${axis}ReverseFactor`] === -1}

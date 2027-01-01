@@ -4,6 +4,7 @@ import { alpha } from '@mui/material/styles';
 import { legoColors } from '../../../theme/lego';
 import { distanceRanges } from './definition';
 import type { ControlOf, DeviceInfo } from '../../../core/types';
+import { useI18n } from '../../../i18n';
 
 // Render a sensor distance reading using the control's configured scale.
 function Distance({
@@ -14,11 +15,12 @@ function Distance({
     Partial<Pick<ControlOf<'distance'>, 'options'>>;
   device?: Pick<DeviceInfo, 'events'> & { type?: { num: number } };
 }) {
+  const { t } = useI18n();
   const distance = device?.events.distance?.[0];
   if (typeof distance !== 'number' || !Number.isFinite(distance)) {
     return (
       <Typography variant="caption" role="status">
-        Waiting for distance
+        {t('waitingDistance')}
       </Typography>
     );
   }
@@ -26,7 +28,7 @@ function Distance({
   if (!maximum) {
     return (
       <Typography variant="caption" role="status">
-        Distance range unavailable
+        {t('distanceRangeUnavailable')}
       </Typography>
     );
   }
@@ -34,7 +36,7 @@ function Distance({
   const fraction =
     control?.options?.scale === 'linear' ? normalized : Math.sqrt(normalized);
   const level = Math.min(3, Math.floor(fraction * 4));
-  const descriptions = ['Very close', 'Close', 'Far', 'Very far'];
+  const descriptions = [t('veryClose'), t('near'), t('far'), t('veryFar')];
   const arcs = [
     { radius: 14, color: legoColors.red },
     { radius: 27, color: legoColors.yellow },
@@ -47,7 +49,7 @@ function Distance({
         component="svg"
         viewBox="0 30 128 72"
         role="img"
-        aria-label={`Distance indicator: ${descriptions[level]}`}
+        aria-label={t('distanceIndicator', { value: descriptions[level] })}
         sx={{
           display: 'block',
           mx: 'auto',

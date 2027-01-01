@@ -12,6 +12,7 @@ import {
   button,
   input,
   key,
+  pointer,
 } from './helpers/controls.ts';
 import { programReferences, runProgram } from '../src/core/program-runtime.ts';
 
@@ -51,6 +52,443 @@ const clickToolbox = async (element: Element) => {
   });
 };
 
+test('program layout accepts both sizes, validates occupancy and persists without editing', async (t) => {
+  const view = await mount(t, { instructions: true });
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  assert.deepEqual([tile.w, tile.h], [2, 2]);
+  const tileId = tile.id;
+  const code = workspace(motor('hub-one', 40));
+  await act(() => view.api.updateProgram(tile.id, 'Train', code));
+  await act(() =>
+    view.api.markProjectSaved(view.api.snapshotProject('Layout'))
+  );
+  await act(() =>
+    view.api.updateProgramLayout(tile.id, { x: 9, y: 5, w: 1, h: 1 })
+  );
+  assert.equal(view.api.programs[0].workspace, code);
+  assert.equal(view.api.programs[0].title, 'Train');
+  assert.equal(view.api.projectDirty, true);
+  const saved = view.api.snapshotProject('Layout');
+  const parsed = project.parseProject(project.serializeProject(saved));
+  assert.deepEqual(
+    [
+      parsed.programs?.[0].x,
+      parsed.programs?.[0].y,
+      parsed.programs?.[0].w,
+      parsed.programs?.[0].h,
+    ],
+    [9, 5, 1, 1]
+  );
+  const hasKey = (cause: unknown, expectedKey: string) =>
+    Boolean(
+      cause &&
+      typeof cause === 'object' &&
+      'key' in cause &&
+      cause.key === expectedKey
+    );
+  const previous = view.api.programs[0];
+  await act(() => {
+    view.api.updateProgramLayout(tileId, { x: 9, y: 4, w: 1, h: 1 });
+    assert.throws(
+      () =>
+        view.api.updateProgramLayout(
+          tileId,
+          { x: 8, y: 4, w: 1, h: 1 },
+          previous
+        ),
+      (cause) => hasKey(cause, 'programChanged')
+    );
+    view.api.updateProgramLayout(tileId, { x: 9, y: 5, w: 1, h: 1 });
+  });
+  for (const rect of [
+    { x: 9, y: 5, w: 2, h: 2 },
+    { x: 0, y: 0, w: 1, h: 1 },
+    { x: -1, y: 5, w: 1, h: 1 },
+    { x: 4.5, y: 4, w: 1, h: 1 },
+  ]) {
+    assert.throws(
+      () => view.api.updateProgramLayout(tileId, rect),
+      (cause) => hasKey(cause, 'errorPosition')
+    );
+  }
+  for (const size of [
+    { w: 1, h: 2 },
+    { w: 2, h: 1 },
+    { w: 3, h: 3 },
+  ]) {
+    assert.throws(
+      () => view.api.updateProgramLayout(tileId, { x: 4, y: 3, ...size }),
+      (cause) => hasKey(cause, 'errorProgramSize')
+    );
+    assert.throws(
+      () =>
+        project.validateProject({
+          ...saved,
+          programs: [{ ...saved.programs![0], ...size }],
+        }),
+      /invalid program/
+    );
+  }
+  await act(() => view.api.restoreProject(parsed));
+  assert.deepEqual([view.api.programs[0].w, view.api.programs[0].h], [1, 1]);
+  assert.equal(view.api.projectDirty, false);
+  let other!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    other = view.api.addProgram();
+  });
+  assert.throws(
+    () =>
+      view.api.updateProgramLayout(tile.id, {
+        x: other.x,
+        y: other.y,
+        w: 1,
+        h: 1,
+      }),
+    (cause) => hasKey(cause, 'errorPosition')
+  );
+  fakeHub();
+  await act(() => view.api.addHub());
+  const control = await create(view, 'stop', 'A', { w: 1, h: 1 });
+  assert.throws(
+    () =>
+      view.api.updateProgramLayout(tile.id, {
+        x: control.x,
+        y: control.y,
+        w: 1,
+        h: 1,
+      }),
+    (cause) => hasKey(cause, 'errorPosition')
+  );
+  await act(() => view.api.addBoard());
+  assert.throws(
+    () => view.api.updateProgramLayout(tile.id, { x: 4, y: 3, w: 2, h: 2 }),
+    (cause) => hasKey(cause, 'programChanged')
+  );
+});
+
+test('program handles move and resize at different scales without interrupting a run', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  const code = workspace(motor(hub.uuid, 30, wait(60)));
+  await act(() => view.api.updateProgram(tile.id, 'Train', code));
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+  });
+  const state = view.api.programStates.get(tile.id);
+  const tileId = tile.id;
+  const board = document.querySelector<HTMLElement>('[data-control-board]');
+  assert.ok(board);
+  for (const width of [360, 180, 1440]) {
+    const step = width / 10;
+    board.getBoundingClientRect = () =>
+      new window.DOMRect(100, 50, width, width * 0.6);
+    await act(() =>
+      view.api.updateProgramLayout(tileId, { x: 4, y: 3, w: 2, h: 2 })
+    );
+    await pointer(button('Move Train'), 'pointerdown', {
+      clientX: 100,
+      clientY: 50,
+    });
+    await pointer(board, 'pointermove', {
+      clientX: 100 + step,
+      clientY: 50 + step,
+    });
+    assert.ok(document.querySelector('[data-layout-preview="valid"]'));
+    await pointer(board, 'pointerup', {
+      clientX: 100 + step,
+      clientY: 50 + step,
+    });
+    assert.deepEqual([view.api.programs[0].x, view.api.programs[0].y], [5, 4]);
+    await pointer(button('Resize Train'), 'pointerdown', {
+      clientX: 100,
+      clientY: 50,
+    });
+    await pointer(board, 'pointerup', {
+      clientX: 100 - step,
+      clientY: 50 - step,
+    });
+    assert.deepEqual([view.api.programs[0].w, view.api.programs[0].h], [1, 1]);
+    assert.equal(window.getComputedStyle(button('Stop')).width, '48px');
+    await pointer(button('Resize Train'), 'pointerdown', {
+      clientX: 100,
+      clientY: 50,
+    });
+    await pointer(board, 'pointerup', {
+      clientX: 100 + step,
+      clientY: 50 + step,
+    });
+    assert.deepEqual([view.api.programs[0].w, view.api.programs[0].h], [2, 2]);
+    assert.equal(window.getComputedStyle(button('Stop')).width, '80px');
+    assert.equal(view.api.programStates.get(tile.id), state);
+    assert.equal(view.api.programs[0].workspace, code);
+    assert.deepEqual(
+      hub.devices.A.speeds.map(([speed]) => speed),
+      [30]
+    );
+  }
+  await act(() => view.api.stopProgram(tile.id));
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [30, 0]
+  );
+});
+
+test('program gestures reject collisions and cancel stale or cross-board changes', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, {
+    instructions: true,
+    render: () => React.createElement(Main),
+  });
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram('Train');
+  });
+  const board = document.querySelector<HTMLElement>('[data-control-board]');
+  assert.ok(board);
+  board.getBoundingClientRect = () => new window.DOMRect(0, 0, 100, 60);
+  await pointer(button('Move Train'), 'pointerdown');
+  await pointer(board, 'pointermove', { clientX: -tile.x * 10 });
+  assert.ok(document.querySelector('[data-layout-preview="invalid"]'));
+  await pointer(board, 'pointerup', { clientX: -tile.x * 10 });
+  assert.equal(view.api.programs[0].x, tile.x);
+  await pointer(button('Move Train'), 'pointerdown');
+  await pointer(board, 'pointermove', { clientX: 10 });
+  await pointer(board, 'pointercancel', { pointerId: 2 });
+  assert.ok(document.querySelector('[data-layout-preview]'));
+  await pointer(board, 'pointercancel');
+  assert.equal(document.querySelector('[data-layout-preview]'), null);
+  await pointer(button('Move Train'), 'pointerdown');
+  await act(() =>
+    view.api.updateProgramLayout(tile.id, { x: 7, y: 3, w: 2, h: 2 })
+  );
+  await pointer(board, 'pointerup', { clientX: 10 });
+  assert.deepEqual([view.api.programs[0].x, view.api.programs[0].y], [7, 3]);
+  await pointer(button('Move Train'), 'pointerdown');
+  await act(() => view.api.addBoard());
+  assert.equal(document.querySelector('[data-layout-preview]'), null);
+  await pointer(board, 'pointerup', { clientX: 10 });
+  assert.deepEqual([view.api.programs[0].x, view.api.programs[0].y], [7, 3]);
+});
+
+test('mixed tiles share shadows and spatial order; compact status stays accessible in French', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  const hub = fakeHub();
+  hub.name = 'Train hub';
+  await act(() => view.api.addHub());
+  const control = await create(view, 'stop', 'A', { w: 1, h: 1 });
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram('Train');
+  });
+  await act(() =>
+    view.api.updateProgram(tile.id, 'Train', workspace(motor('missing', 30)))
+  );
+  await act(() =>
+    view.api.updateProgramLayout(tile.id, { x: 9, y: 5, w: 1, h: 1 })
+  );
+  const tileElement = document.querySelector<HTMLElement>(
+    `[data-program-id="${tile.id}"]`
+  );
+  const controlElement = document.querySelector<HTMLElement>(
+    `[data-control-id="${control.id}"] section`
+  );
+  assert.ok(tileElement && controlElement);
+  assert.equal(
+    window.getComputedStyle(tileElement).boxShadow,
+    window.getComputedStyle(controlElement).boxShadow
+  );
+  assert.notEqual(window.getComputedStyle(tileElement).boxShadow, '');
+  const order = () =>
+    [...document.querySelectorAll('[data-program-id], [data-control-id]')].map(
+      (element) =>
+        element.getAttribute('data-program-id') ??
+        element.getAttribute('data-control-id')
+    );
+  assert.deepEqual(order(), [control.id, tile.id]);
+  await act(() => view.api.update(control.id, { x: 8, y: 4 }));
+  await act(() =>
+    view.api.updateProgramLayout(tile.id, { x: 3, y: 0, w: 1, h: 1 })
+  );
+  assert.deepEqual(order(), [tile.id, control.id]);
+  await act(() => view.api.setLocale('fr'));
+  assert.ok(tileElement.querySelector('[aria-label="Déplacer Train"]'));
+  assert.ok(tileElement.querySelector('[aria-label="Redimensionner Train"]'));
+  const badge = tileElement.querySelector<HTMLElement>(
+    '[role="img"][tabindex="0"]'
+  );
+  assert.ok(badge);
+  assert.equal(badge.getAttribute('aria-label'), 'missing (Hors ligne)');
+  await click(button('Démarrer'));
+  const error = tileElement.querySelector<HTMLElement>('[role="alert"]');
+  assert.ok(error);
+  assert.equal(error.tabIndex, 0);
+  assert.ok(error.getAttribute('aria-label'));
+  assert.equal(
+    tileElement,
+    document.querySelector(`[data-program-id="${tile.id}"]`)
+  );
+});
+
+test('explicit variable decrement subtracts, survives Blockly serialization, and preserves increment', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  fakeHub('one');
+  await act(() => view.api.addHub());
+  await act(() => {
+    view.api.addProgram();
+  });
+  await click(button('Settings for Program'));
+  const { Blockly } = loadSource('core/program-blocks');
+  const editor = Blockly.getMainWorkspace();
+  assert.ok(editor instanceof Blockly.WorkspaceSvg);
+  const variable = editor.getVariableMap().createVariable('Score');
+  assert.ok(variable);
+  const contents = editor.getToolboxCategoryCallback('VARIABLE')!(editor);
+  assert.ok(Array.isArray(contents));
+  const define = contents.find(
+    (item) =>
+      'kind' in item &&
+      item.kind === 'block' &&
+      'type' in item &&
+      item.type === 'variables_set'
+  );
+  assert.ok(define && 'kind' in define && define.kind === 'block');
+  await act(() => {
+    const defined = Blockly.serialization.blocks.append(
+      { ...define, type: 'variables_set' },
+      editor
+    );
+    const value = defined.getInputTargetBlock('VALUE');
+    assert.ok(value);
+    assert.equal(value.isShadow(), true);
+    assert.equal(value.getFieldValue('NUM'), 0);
+    value.setFieldValue(4, 'NUM');
+    const saved = Blockly.serialization.workspaces.save(editor);
+    Blockly.serialization.workspaces.load(saved, editor);
+    assert.equal(
+      editor
+        .getBlockById(defined.id)
+        ?.getInputTargetBlock('VALUE')
+        ?.getFieldValue('NUM'),
+      4
+    );
+  });
+  const increment = contents.find(
+    (item) =>
+      'kind' in item &&
+      item.kind === 'block' &&
+      'type' in item &&
+      item.type === 'math_change'
+  );
+  const decrement = contents.find(
+    (item) =>
+      'kind' in item &&
+      item.kind === 'block' &&
+      'type' in item &&
+      item.type === 'wcp_decrement'
+  );
+  assert.ok(increment && decrement);
+  assert.ok('inputs' in decrement);
+  assert.equal(
+    JSON.stringify(decrement.inputs),
+    JSON.stringify('inputs' in increment ? increment.inputs : undefined)
+  );
+  assert.match(JSON.stringify(decrement.inputs), /"NUM":1/);
+  const code = {
+    variables: [{ id: variable.getId(), name: 'Score' }],
+    ...workspace({
+      type: 'variables_set',
+      fields: { VAR: { id: variable.getId() } },
+      inputs: { VALUE: number(10) },
+      next: {
+        block: {
+          type: 'wcp_decrement',
+          fields: { VAR: { id: variable.getId() } },
+          inputs: { DELTA: number(3) },
+          next: {
+            block: {
+              type: 'math_change',
+              fields: { VAR: { id: variable.getId() } },
+              inputs: { DELTA: number(2) },
+              next: {
+                block: {
+                  type: 'wcp_motor',
+                  fields: { TARGET: target('one', 'A') },
+                  inputs: {
+                    SPEED: {
+                      block: {
+                        type: 'variables_get',
+                        fields: { VAR: { id: variable.getId() } },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    }),
+  };
+  await act(() => Blockly.serialization.workspaces.load(code, editor));
+  const block = editor
+    .getAllBlocks(false)
+    .find((item) => item.type === 'wcp_decrement');
+  assert.ok(block);
+  assert.match(block.toString(), /decrease Score by 3/);
+  await act(() => view.api.setLocale('fr'));
+  const frenchBlock = editor
+    .getAllBlocks(false)
+    .find((item) => item.type === 'wcp_decrement');
+  assert.ok(frenchBlock);
+  assert.match(frenchBlock.toString(), /diminuer Score de 3/);
+  const serialized = Blockly.serialization.workspaces.save(editor);
+  await click(button('Enregistrer'));
+  const saved = project.parseProject(
+    project.serializeProject(view.api.snapshotProject('Variables'))
+  );
+  assert.match(JSON.stringify(saved.programs?.[0].workspace), /wcp_decrement/);
+  const speeds: number[] = [];
+  await runProgram(
+    serialized,
+    {
+      motor: async (_target, speed) => {
+        speeds.push(speed);
+      },
+      led: async () => {},
+      sensor: async () => 0,
+    },
+    new AbortController().signal
+  );
+  assert.deepEqual(speeds, [9]);
+  const invalid = {
+    variables: code.variables,
+    ...workspace({
+      type: 'wcp_decrement',
+      fields: { VAR: { id: variable.getId() } },
+    }),
+  };
+  await assert.rejects(
+    runProgram(
+      invalid,
+      { motor: async () => {}, led: async () => {}, sensor: async () => 0 },
+      new AbortController().signal
+    ),
+    /missing input/
+  );
+});
+
 test('Blockly workspace serialization executes in the program interpreter', async () => {
   const { Blockly, configureProgramBlocks } = loadSource('core/program-blocks');
   configureProgramBlocks(new Map(), new Map(), { wait: 'Wait' });
@@ -86,7 +524,87 @@ test('Blockly workspace serialization executes in the program interpreter', asyn
   }
 });
 
+test('the LED dropdown offers every named color and preserves RGB values through serialization', async () => {
+  const { Blockly, configureProgramBlocks } = loadSource('core/program-blocks');
+  const colors = [
+    ['Rouge', '#ff0000'],
+    ['Vert', '#00ff00'],
+    ['Bleu', '#0000ff'],
+    ['Jaune', '#ffff00'],
+    ['Blanc', '#ffffff'],
+    ['Rose', '#f48fb1'],
+    ['Violet', '#8e44ad'],
+    ['Bleu clair', '#81d4fa'],
+    ['Cyan', '#00bcd4'],
+    ['Orange', '#fb8c00'],
+    ['Noir', '#000000'],
+  ];
+  configureProgramBlocks(
+    new Map(),
+    new Map(),
+    {
+      led: 'Voyant',
+      unavailable: 'Indisponible',
+      red: 'Rouge',
+      green: 'Vert',
+      blue: 'Bleu',
+      yellow: 'Jaune',
+      white: 'Blanc',
+      pink: 'Rose',
+      purple: 'Violet',
+      lightBlue: 'Bleu clair',
+      cyan: 'Cyan',
+      orange: 'Orange',
+      black: 'Noir',
+    },
+    [{ uuid: 'hub-one', port: 'LED', kind: 'wcp_led' }]
+  );
+  const editor = new Blockly.Workspace();
+  const restored = new Blockly.Workspace();
+  try {
+    const block = editor.newBlock('wcp_led');
+    const field = block.getField('COLOR');
+    assert.ok(field instanceof Blockly.FieldDropdown);
+    assert.deepEqual(
+      Array.from(field.getOptions(false), (option) => Array.from(option)),
+      colors
+    );
+    assert.equal(block.getFieldValue('COLOR'), '#ff0000');
+    const commands: string[] = [];
+    for (const [, color] of colors) {
+      block.setFieldValue(color, 'COLOR');
+      const saved = Blockly.serialization.workspaces.save(editor);
+      Blockly.serialization.workspaces.load(saved, restored);
+      assert.equal(
+        restored.getAllBlocks(false)[0].getFieldValue('COLOR'),
+        color
+      );
+      // eslint-disable-next-line no-await-in-loop
+      await runProgram(
+        saved,
+        {
+          motor: async () => assert.fail('Unexpected motor'),
+          sensor: async () => assert.fail('Unexpected sensor'),
+          led: async (device, rgb) => {
+            assert.deepEqual(device, { uuid: 'hub-one', port: 'LED' });
+            commands.push(rgb);
+          },
+        },
+        new AbortController().signal
+      );
+    }
+    assert.deepEqual(
+      commands,
+      colors.map(([, color]) => color)
+    );
+  } finally {
+    editor.dispose();
+    restored.dispose();
+  }
+});
+
 test('creating a program opens its editor and the tile can be edited again', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch');
   const Main = loadSource('components/pages/Main').default;
   const Header = loadSource('components/Header').default;
   const view = await mount(t, {
@@ -170,6 +688,7 @@ test('creating a program opens its editor and the tile can be edited again', asy
   await click(button('Add program'));
   assert.equal(view.api.programs[1].boardId, view.api.selectedBoardId);
   assert.ok(document.querySelector('.blocklyToolbox'));
+  assert.equal(fetch.mock.calls.length, 0);
 });
 
 test('editor toolbox follows connected hardware without losing saved or draft blocks', async (t) => {
@@ -293,6 +812,429 @@ test('removing a running program from its editor stops its motor', async (t) => 
     hub.devices.A.speeds.map(([speed]) => speed),
     [20, 0]
   );
+});
+
+test('an editor test runs the unsaved draft, locks editing, and saves only after Stop', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const { Blockly } = loadSource('core/program-blocks');
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+    view.api.updateProgram(tile.id, 'Saved', workspace(motor(hub.uuid, 20)));
+    view.api.markProjectSaved(view.api.snapshotProject('Draft tests'));
+  });
+  const saved = view.api.programs[0].workspace;
+  const baseline = project.projectContentKey(
+    view.api.snapshotProject('Draft tests')
+  );
+  assert.equal(view.api.projectDirty, false);
+  await click(button('Settings for Saved'));
+  const editor = Blockly.getMainWorkspace();
+  assert.ok(editor instanceof Blockly.WorkspaceSvg);
+  const title = document.querySelector('[role="dialog"] input');
+  assert.ok(title instanceof HTMLInputElement);
+  await input(title, 'Draft');
+  await act(() =>
+    Blockly.serialization.workspaces.load(
+      workspace(motor(hub.uuid, 65, wait(60, motor(hub.uuid, 90)))),
+      editor
+    )
+  );
+  await click(button('Run test'));
+  await act(() => pause(20));
+  assert.equal(editor.isReadOnly(), true);
+  assert.equal(editor.getAllBlocks(false)[0].isEditable(), false);
+  assert.equal(title.disabled, true);
+  assert.equal((button('Save') as HTMLButtonElement).disabled, true);
+  assert.equal((button('Remove program') as HTMLButtonElement).disabled, true);
+  assert.equal(view.api.programs[0].title, 'Saved');
+  assert.equal(view.api.programs[0].workspace, saved);
+  assert.equal(view.api.projectDirty, false);
+  assert.equal(
+    project.projectContentKey(view.api.snapshotProject('Draft tests')),
+    baseline
+  );
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [65]
+  );
+  await click(button('Stop test'));
+  assert.equal(editor.isReadOnly(), false);
+  assert.equal(title.disabled, false);
+  assert.equal((button('Save') as HTMLButtonElement).disabled, false);
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [65, 0]
+  );
+  await click(button('Save'));
+  assert.equal(view.api.programs[0].title, 'Draft');
+  assert.match(JSON.stringify(view.api.programs[0].workspace), /"NUM":65/);
+  assert.equal(view.api.projectDirty, true);
+  assert.equal(document.querySelector('.blocklyToolbox'), null);
+});
+
+test('draft snapshots are immutable, exclusively owned, validated and independent of saved runs', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+    view.api.updateProgram(tile.id, 'Saved', workspace(motor(hub.uuid, 20)));
+  });
+  const controller = new AbortController();
+  const owner = {};
+  const action = motor(hub.uuid, 70);
+  const draft = workspace(wait(0.05, action));
+  await act(async () => {
+    await view.api.startProgram(tile.id, {
+      workspace: draft,
+      owner,
+      signal: controller.signal,
+    });
+    action.inputs.SPEED.shadow.fields.NUM = 99;
+    await assert.rejects(view.api.startProgram(tile.id), /already running/);
+    await assert.rejects(
+      view.api.startProgram(tile.id, {
+        workspace: draft,
+        owner: {},
+        signal: new AbortController().signal,
+      }),
+      /already running/
+    );
+    await view.api.stopProgram(tile.id, { owner: {} });
+    await pause(80);
+  });
+  assert.equal(view.api.programStates.get(tile.id)?.running, true);
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [70]
+  );
+  assert.equal(view.api.programs[0].title, 'Saved');
+  assert.match(JSON.stringify(view.api.programs[0].workspace), /"NUM":20/);
+  await act(async () => {
+    controller.abort();
+    await view.api.stopProgram(tile.id, { owner });
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [70, 0]
+  );
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+    await view.api.stopProgram(tile.id);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [70, 0, 20, 0]
+  );
+  await act(async () => {
+    await assert.rejects(
+      view.api.startProgram(tile.id, {
+        workspace: workspace(motor('missing', 80)),
+        owner: {},
+        signal: new AbortController().signal,
+      }),
+      /unavailable/
+    );
+    const cancelled = new AbortController();
+    cancelled.abort();
+    await assert.rejects(
+      view.api.startProgram(tile.id, {
+        workspace: draft,
+        owner: {},
+        signal: cancelled.signal,
+      }),
+      { name: 'AbortError' }
+    );
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [70, 0, 20, 0]
+  );
+});
+
+test('draft keyboard events are restricted to their focused editor test area', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const { Blockly } = loadSource('core/program-blocks');
+  const { canHandleKeyboardShortcut } = loadSource('hooks/useControlKeyboard');
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram('Keys');
+  });
+  await click(button('Settings for Keys'));
+  const editor = Blockly.getMainWorkspace();
+  await act(() =>
+    Blockly.serialization.workspaces.load(
+      workspace({
+        type: 'wcp_when_keyboard',
+        fields: { KEY: 'a', POLICY: 'IGNORE' },
+        inputs: { DO: { block: motor(hub.uuid, 55) } },
+      }),
+      editor
+    )
+  );
+  await click(button('Run test'));
+  await act(() => pause(20));
+  assert.equal(view.api.programStates.get(tile.id)?.running, true);
+  const area = document.querySelector(
+    '[aria-describedby="program-test-keyboard-hint"]'
+  );
+  assert.ok(area instanceof HTMLElement);
+  await key(window, 'keydown', 'a');
+  await key(window, 'keyup', 'a');
+  await act(() => area.focus());
+  assert.equal(
+    canHandleKeyboardShortcut(
+      new window.KeyboardEvent('keydown', { key: 'a' })
+    ),
+    false
+  );
+  await key(area, 'keydown', 'a', { ctrlKey: true });
+  await key(area, 'keydown', 'a', { repeat: true });
+  const menu = document.createElement('div');
+  menu.setAttribute('role', 'menu');
+  document.body.append(menu);
+  await key(area, 'keydown', 'a');
+  menu.remove();
+  const other = document.createElement('div');
+  other.setAttribute('role', 'dialog');
+  document.body.append(other);
+  await key(area, 'keydown', 'a');
+  other.remove();
+  assert.equal(hub.devices.A.speeds.length, 0);
+  await key(area, 'keydown', 'a');
+  await key(area, 'keyup', 'a');
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [55]
+  );
+  await click(button('Stop test'));
+  await key(area, 'keydown', 'a');
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [55, 0]
+  );
+});
+
+test('draft sensor subscriptions and light commands use the existing runtime and Stop all', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram('Sensors');
+  });
+  await act(async () => {
+    await view.api.startProgram(tile.id, {
+      owner: {},
+      signal: new AbortController().signal,
+      workspace: workspace({
+        type: 'wcp_when_color',
+        fields: { TARGET: target(hub.uuid, 'B'), VALUE: '3', POLICY: 'IGNORE' },
+        inputs: {
+          DO: {
+            block: {
+              type: 'wcp_led',
+              fields: { TARGET: target(hub.uuid, 'LED'), COLOR: '#f48fb1' },
+              next: { block: motor(hub.uuid, 35) },
+            },
+          },
+        },
+      }),
+    });
+    await pause(20);
+    hub.devices.B.emit('color', { color: 3 });
+    await pause(20);
+  });
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [35]
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(view.api.programs[0].workspace)),
+    {}
+  );
+  assert.equal(
+    view.api.devices.get(hub.uuid)?.get('LED')?.commands.light?.color,
+    '#f48fb1'
+  );
+  await act(() => view.api.stopAll());
+  assert.equal(view.api.programStates.get(tile.id)?.running, false);
+  assert.ok(
+    hub.unsubscriptions.some(([port]) => port === hub.devices.B.portId)
+  );
+  await act(() => hub.devices.B.emit('color', { color: 9 }));
+  await act(() => hub.devices.B.emit('color', { color: 3 }));
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [35, 0]
+  );
+});
+
+test('closing or unmounting an editor cancels only its owned draft test', async (t) => {
+  for (const cancel of ['close', 'unmount', 'disconnect']) {
+    // eslint-disable-next-line no-await-in-loop
+    await t.test(cancel, async (subtest) => {
+      const Main = loadSource('components/pages/Main').default;
+      const { Blockly } = loadSource('core/program-blocks');
+      const view = await mount(subtest, {
+        render: () => React.createElement(Main),
+      });
+      const hub = fakeHub();
+      await act(() => view.api.addHub());
+      let tile!: ReturnType<typeof view.api.addProgram>;
+      await act(() => {
+        tile = view.api.addProgram('Cancel');
+      });
+      await click(button('Settings for Cancel'));
+      await act(() =>
+        Blockly.serialization.workspaces.load(
+          workspace(motor(hub.uuid, 40, wait(60, motor(hub.uuid, 80)))),
+          Blockly.getMainWorkspace()
+        )
+      );
+      await click(button('Run test'));
+      await act(() => pause(20));
+      assert.deepEqual(
+        hub.devices.A.speeds.map(([speed]) => speed),
+        [40]
+      );
+      if (cancel === 'close') await click(button('Cancel'));
+      else if (cancel === 'unmount') await view.hideControls();
+      else await act(() => hub.disconnect());
+      await act(() => pause(20));
+      assert.equal(
+        hub.devices.A.speeds.some(([speed]) => speed === 80),
+        false
+      );
+      if (cancel !== 'disconnect')
+        assert.equal(hub.devices.A.speeds.at(-1)?.[0], 0);
+      if (cancel === 'close') {
+        assert.equal(view.api.programStates.get(tile.id)?.running, false);
+        assert.deepEqual(
+          JSON.parse(JSON.stringify(view.api.programs[0].workspace)),
+          {}
+        );
+        assert.equal(document.querySelector('.blocklyToolbox'), null);
+      }
+    });
+  }
+  await t.test('saved run is not owned by its editor', async (subtest) => {
+    const Main = loadSource('components/pages/Main').default;
+    const view = await mount(subtest, {
+      render: () => React.createElement(Main),
+    });
+    const hub = fakeHub();
+    await act(() => view.api.addHub());
+    let tile!: ReturnType<typeof view.api.addProgram>;
+    await act(() => {
+      tile = view.api.addProgram('Saved');
+      view.api.updateProgram(tile.id, 'Saved', workspace(motor(hub.uuid, 20)));
+    });
+    await act(async () => {
+      await view.api.startProgram(tile.id);
+      await pause(20);
+    });
+    await click(button('Settings for Saved'));
+    assert.equal((button('Run test') as HTMLButtonElement).disabled, true);
+    await click(button('Cancel'));
+    assert.equal(view.api.programStates.get(tile.id)?.running, true);
+    assert.deepEqual(
+      hub.devices.A.speeds.map(([speed]) => speed),
+      [20]
+    );
+    await act(() => view.api.stopProgram(tile.id));
+  });
+});
+
+test('a failed draft start preserves its blocks and unlocks editing', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const { Blockly } = loadSource('core/program-blocks');
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram('Offline');
+    view.api.updateProgram(tile.id, 'Offline', workspace(motor('missing', 50)));
+  });
+  await click(button('Settings for Offline'));
+  const editor = Blockly.getMainWorkspace();
+  await click(button('Run test'));
+  assert.equal(editor.isReadOnly(), false);
+  assert.equal((button('Save') as HTMLButtonElement).disabled, false);
+  assert.equal((button('Remove program') as HTMLButtonElement).disabled, false);
+  assert.equal(
+    editor.getAllBlocks(false).some((block) => block.type === 'wcp_motor'),
+    true
+  );
+  assert.ok(document.querySelector('[role="alert"]'));
+  assert.equal(view.api.programStates.get(tile.id)?.running, undefined);
+});
+
+test('live language changes preserve draft colors, undo history and owned tests while localizing new names', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const { Blockly } = loadSource('core/program-blocks');
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram('My name');
+    view.api.updateProgram(
+      tile.id,
+      'My name',
+      workspace({
+        type: 'wcp_led',
+        fields: { TARGET: target(hub.uuid, 'LED'), COLOR: '#ff0000' },
+      })
+    );
+  });
+  await click(button('Settings for My name'));
+  const editor = Blockly.getMainWorkspace();
+  const title = document.querySelector('[role="dialog"] input');
+  assert.ok(title instanceof HTMLInputElement);
+  await input(title, 'My draft');
+  await act(async () => {
+    editor.getAllBlocks(false)[0].setFieldValue('#f48fb1', 'COLOR');
+    await pause(20);
+  });
+  const undo = editor.getUndoStack().length;
+  assert.ok(undo > 0);
+  await act(() => view.api.setLocale('fr'));
+  assert.equal(Blockly.getMainWorkspace(), editor);
+  assert.equal(editor.getUndoStack().length, undo);
+  assert.equal(title.value, 'My draft');
+  const color = () => editor.getAllBlocks(false)[0].getField('COLOR');
+  assert.equal(color()?.getValue(), '#f48fb1');
+  assert.equal(color()?.getText(), 'Rose');
+  assert.equal(view.api.boards[0].name, 'Board 1');
+  assert.equal(view.api.programs[0].title, 'My name');
+  await click(button('Tester'));
+  await act(() => view.api.setLocale('en'));
+  assert.equal(editor.isReadOnly(), true);
+  assert.equal(color()?.getValue(), '#f48fb1');
+  assert.equal(color()?.getText(), 'Pink');
+  await click(button('Stop test'));
+  await click(button('Save'));
+  await act(() => {
+    view.api.setLocale('fr');
+  });
+  await act(() => view.api.addBoard());
+  assert.equal(view.api.boards[1].name, 'Tableau 2');
+  await act(() => {
+    view.api.addProgram();
+  });
+  assert.equal(view.api.programs[1].title, 'Programme');
+  const control = await create(view);
+  assert.equal(control.title, 'Curseur moteur');
+  assert.equal(view.api.programs[0].title, 'My draft');
 });
 
 test('program hub badges retain disconnected hubs and reflect reconnection', async (t) => {
@@ -935,7 +1877,7 @@ test('hub events trigger on current values and disconnect stops their motors', a
     [35, 0]
   );
   assert.match(
-    view.api.programStates.get(tile.id)?.error ?? '',
+    String(view.api.programStates.get(tile.id)?.error ?? ''),
     /unavailable/i
   );
 });
@@ -1368,7 +2310,7 @@ test('program stop failures are reported without restarting the program', async 
   });
   assert.equal(view.api.programStates.get(tile.id)?.running, false);
   assert.match(
-    view.api.programStates.get(tile.id)?.error ?? '',
+    String(view.api.programStates.get(tile.id)?.error ?? ''),
     /Motor stop failed/
   );
 });
@@ -1405,7 +2347,7 @@ test('disconnecting a referenced hub stops a multi-hub program and its reachable
   );
   assert.equal(second.devices.A.speeds.length, 0);
   assert.match(
-    view.api.programStates.get(tile.id)?.error ?? '',
+    String(view.api.programStates.get(tile.id)?.error ?? ''),
     /unavailable/i
   );
 });

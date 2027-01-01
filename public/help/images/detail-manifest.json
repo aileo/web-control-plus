@@ -1,0 +1,512 @@
+{
+  "detail-connect-en.png": {
+    "label": "Connect hub",
+    "width": 136,
+    "height": 136
+  },
+  "detail-hub-en.png": {
+    "label": "60197 actions",
+    "width": 146,
+    "height": 142
+  },
+  "detail-motor-en.png": {
+    "label": "Create control for A: Train motor",
+    "width": 428,
+    "height": 142
+  },
+  "detail-led-en.png": {
+    "label": "Create control for LED: Hub light",
+    "width": 428,
+    "height": 142
+  },
+  "detail-choose-slider-en.png": {
+    "label": "Choose Motor slider - Speed",
+    "width": 592,
+    "height": 440
+  },
+  "detail-choose-size-en.png": {
+    "label": "Create Motor slider - Speed, 2 by 1",
+    "width": 592,
+    "height": 462
+  },
+  "detail-choose-palette-en.png": {
+    "label": "Choose Color palette",
+    "width": 592,
+    "height": 440
+  },
+  "detail-palette-size-en.png": {
+    "label": "Create Color palette, 1 by 1",
+    "width": 592,
+    "height": 462
+  },
+  "detail-tile-gear-en.png": {
+    "label": "Configure Drive",
+    "width": 100,
+    "height": 100
+  },
+  "detail-move-en.png": {
+    "label": "Move Drive",
+    "width": 100,
+    "height": 100
+  },
+  "detail-resize-en.png": {
+    "label": "Resize Drive",
+    "width": 92,
+    "height": 92
+  },
+  "detail-slider-en.png": {
+    "label": "0%",
+    "width": 346,
+    "height": 90
+  },
+  "detail-slider-low-en.png": {
+    "label": "20%",
+    "width": 346,
+    "height": 90
+  },
+  "detail-stop-all-en.png": {
+    "label": "Stop all programs and motors",
+    "width": 296,
+    "height": 120
+  },
+  "detail-color-en.png": {
+    "label": "Light color: Green",
+    "width": 86,
+    "height": 86
+  },
+  "detail-add-board-en.png": {
+    "label": "Add board",
+    "width": 128,
+    "height": 128
+  },
+  "detail-board-gear-en.png": {
+    "label": "Settings for Board 1",
+    "width": 108,
+    "height": 108
+  },
+  "detail-add-program-en.png": {
+    "label": "Add program",
+    "width": 128,
+    "height": 128
+  },
+  "detail-program-gear-en.png": {
+    "label": "Settings for My mission",
+    "width": 100,
+    "height": 100
+  },
+  "detail-run-en.png": {
+    "label": "Run",
+    "width": 186,
+    "height": 186
+  },
+  "detail-stop-program-en.png": {
+    "label": "Stop",
+    "width": 186,
+    "height": 186
+  },
+  "detail-tile-name-en.png": {
+    "label": "Title *",
+    "width": 624,
+    "height": 160
+  },
+  "detail-reset-en.png": {
+    "label": "Reset to zero on release",
+    "width": 614,
+    "height": 132
+  },
+  "detail-settings-save-en.png": {
+    "label": "Save",
+    "width": 186,
+    "height": 120
+  },
+  "detail-arrow-release-en.png": {
+    "label": "Stop on release",
+    "width": 614,
+    "height": 132
+  },
+  "detail-motor-block-en.png": {
+    "label": "20Motor60197 · A ▾Speed",
+    "width": 500,
+    "height": 182
+  },
+  "detail-motor-target-en.png": {
+    "label": "60197 · A ▾",
+    "width": 200,
+    "height": 80
+  },
+  "detail-speed-en.png": {
+    "label": "20",
+    "width": 80,
+    "height": 80
+  },
+  "detail-wait-block-en.png": {
+    "label": "201Wait secondsMotor60197 · A ▾Speed",
+    "width": 500,
+    "height": 248
+  },
+  "detail-stop-chain-en.png": {
+    "label": "201Stop motor60197 · A ▾Wait secondsMotor60197 · A ▾Speed",
+    "width": 500,
+    "height": 314
+  },
+  "detail-editor-save-en.png": {
+    "label": "Save",
+    "width": 186,
+    "height": 120
+  },
+  "detail-editor-test-en.png": {
+    "label": "Run test",
+    "width": 272,
+    "height": 120
+  },
+  "detail-sensor-event-en.png": {
+    "label": "Stop motor60197 · A ▾WhenDistanceSensor add-on · C ▾< ▾10Repeated eventsIgnore while running ▾",
+    "width": 830,
+    "height": 266
+  },
+  "detail-sensor-target-en.png": {
+    "label": "Sensor add-on · C ▾",
+    "width": 318,
+    "height": 80
+  },
+  "detail-sensor-threshold-en.png": {
+    "label": "10",
+    "width": 80,
+    "height": 80
+  },
+  "detail-event-mode-en.png": {
+    "label": "Ignore while running ▾",
+    "width": 346,
+    "height": 80
+  },
+  "detail-sensor-stop-en.png": {
+    "label": "Stop motor60197 · A ▾",
+    "width": 484,
+    "height": 130
+  },
+  "detail-two-hubs-en.png": {
+    "label": "Hub LED42100 Arm · LED ▾Blue ▾Hub LED42100 Tracks · LED ▾Green ▾",
+    "width": 746,
+    "height": 196
+  },
+  "detail-first-hub-en.png": {
+    "label": "42100 Tracks · LED ▾",
+    "width": 338,
+    "height": 80
+  },
+  "detail-second-hub-en.png": {
+    "label": "42100 Arm · LED ▾",
+    "width": 304,
+    "height": 80
+  },
+  "detail-first-color-en.png": {
+    "label": "Green ▾",
+    "width": 158,
+    "height": 80
+  },
+  "detail-second-color-en.png": {
+    "label": "Blue ▾",
+    "width": 136,
+    "height": 80
+  },
+  "detail-save-project-en.png": {
+    "label": "Save project",
+    "width": 128,
+    "height": 128
+  },
+  "detail-open-project-en.png": {
+    "label": "Open project",
+    "width": 128,
+    "height": 128
+  },
+  "detail-project-name-en.png": {
+    "label": "Project name",
+    "width": 624,
+    "height": 160
+  },
+  "detail-confirm-save-en.png": {
+    "label": "Save",
+    "width": 186,
+    "height": 120
+  },
+  "detail-download-en.png": {
+    "label": "Download saved project",
+    "width": 128,
+    "height": 128
+  },
+  "detail-saved-project-en.png": {
+    "label": "StationSaved in this browser",
+    "width": 1152,
+    "height": 192
+  },
+  "detail-import-en.png": {
+    "label": "Import project",
+    "width": 384,
+    "height": 120
+  },
+  "detail-offline-hub-en.png": {
+    "label": "60197 actions",
+    "width": 146,
+    "height": 142
+  },
+  "detail-disabled-tile-en.png": {
+    "label": "DriveDevice disconnectedSpeedA - 60197",
+    "width": 354,
+    "height": 124
+  },
+  "detail-connect-fr.png": {
+    "label": "Connecter le hub",
+    "width": 136,
+    "height": 136
+  },
+  "detail-hub-fr.png": {
+    "label": "60197 actions",
+    "width": 146,
+    "height": 142
+  },
+  "detail-motor-fr.png": {
+    "label": "Créer une commande pour A : Moteur de train",
+    "width": 428,
+    "height": 142
+  },
+  "detail-led-fr.png": {
+    "label": "Créer une commande pour LED : Lumière du hub",
+    "width": 428,
+    "height": 142
+  },
+  "detail-choose-slider-fr.png": {
+    "label": "Choisir Curseur moteur - Vitesse",
+    "width": 592,
+    "height": 440
+  },
+  "detail-choose-size-fr.png": {
+    "label": "Créer Curseur moteur - Vitesse, 2 par 1",
+    "width": 592,
+    "height": 462
+  },
+  "detail-choose-palette-fr.png": {
+    "label": "Choisir Palette de couleurs",
+    "width": 592,
+    "height": 440
+  },
+  "detail-palette-size-fr.png": {
+    "label": "Créer Palette de couleurs, 1 par 1",
+    "width": 592,
+    "height": 462
+  },
+  "detail-tile-gear-fr.png": {
+    "label": "Configurer Traction",
+    "width": 100,
+    "height": 100
+  },
+  "detail-move-fr.png": {
+    "label": "Déplacer Traction",
+    "width": 100,
+    "height": 100
+  },
+  "detail-resize-fr.png": {
+    "label": "Redimensionner Traction",
+    "width": 92,
+    "height": 92
+  },
+  "detail-slider-fr.png": {
+    "label": "0%",
+    "width": 346,
+    "height": 90
+  },
+  "detail-slider-low-fr.png": {
+    "label": "20%",
+    "width": 346,
+    "height": 90
+  },
+  "detail-stop-all-fr.png": {
+    "label": "Arrêter tous les programmes et moteurs",
+    "width": 384,
+    "height": 120
+  },
+  "detail-color-fr.png": {
+    "label": "Couleur de la lumière : Vert",
+    "width": 86,
+    "height": 86
+  },
+  "detail-add-board-fr.png": {
+    "label": "Ajouter un tableau",
+    "width": 128,
+    "height": 128
+  },
+  "detail-board-gear-fr.png": {
+    "label": "Paramètres de Tableau 1",
+    "width": 108,
+    "height": 108
+  },
+  "detail-add-program-fr.png": {
+    "label": "Ajouter un programme",
+    "width": 128,
+    "height": 128
+  },
+  "detail-program-gear-fr.png": {
+    "label": "Paramètres de Ma mission",
+    "width": 100,
+    "height": 100
+  },
+  "detail-run-fr.png": {
+    "label": "Démarrer",
+    "width": 186,
+    "height": 186
+  },
+  "detail-stop-program-fr.png": {
+    "label": "Arrêter",
+    "width": 186,
+    "height": 186
+  },
+  "detail-tile-name-fr.png": {
+    "label": "Titre *",
+    "width": 624,
+    "height": 160
+  },
+  "detail-reset-fr.png": {
+    "label": "Revenir à zéro au relâchement",
+    "width": 614,
+    "height": 132
+  },
+  "detail-settings-save-fr.png": {
+    "label": "Enregistrer",
+    "width": 322,
+    "height": 120
+  },
+  "detail-arrow-release-fr.png": {
+    "label": "Arrêter au relâchement",
+    "width": 614,
+    "height": 132
+  },
+  "detail-motor-block-fr.png": {
+    "label": "20Moteur60197 · A ▾Vitesse",
+    "width": 516,
+    "height": 182
+  },
+  "detail-motor-target-fr.png": {
+    "label": "60197 · A ▾",
+    "width": 200,
+    "height": 80
+  },
+  "detail-speed-fr.png": {
+    "label": "20",
+    "width": 80,
+    "height": 80
+  },
+  "detail-wait-block-fr.png": {
+    "label": "201Attendre (secondes)Moteur60197 · A ▾Vitesse",
+    "width": 516,
+    "height": 248
+  },
+  "detail-stop-chain-fr.png": {
+    "label": "201Arrêter le moteur60197 · A ▾Attendre (secondes)Moteur60197 · A ▾Vitesse",
+    "width": 562,
+    "height": 314
+  },
+  "detail-editor-save-fr.png": {
+    "label": "Enregistrer",
+    "width": 322,
+    "height": 120
+  },
+  "detail-editor-test-fr.png": {
+    "label": "Tester",
+    "width": 242,
+    "height": 120
+  },
+  "detail-sensor-event-fr.png": {
+    "label": "Arrêter le moteur60197 · A ▾QuandDistanceCapteur ajouté · C ▾< ▾10Événements répétésIgnorer pendant l'exécution ▾",
+    "width": 844,
+    "height": 266
+  },
+  "detail-sensor-target-fr.png": {
+    "label": "Capteur ajouté · C ▾",
+    "width": 320,
+    "height": 80
+  },
+  "detail-sensor-threshold-fr.png": {
+    "label": "10",
+    "width": 80,
+    "height": 80
+  },
+  "detail-event-mode-fr.png": {
+    "label": "Ignorer pendant l'exécution ▾",
+    "width": 436,
+    "height": 80
+  },
+  "detail-sensor-stop-fr.png": {
+    "label": "Arrêter le moteur60197 · A ▾",
+    "width": 562,
+    "height": 130
+  },
+  "detail-two-hubs-fr.png": {
+    "label": "Voyant du hub42100 Bras · LED ▾Bleu ▾Voyant du hub42100 Châssis · LED ▾Vert ▾",
+    "width": 806,
+    "height": 196
+  },
+  "detail-first-hub-fr.png": {
+    "label": "42100 Châssis · LED ▾",
+    "width": 356,
+    "height": 80
+  },
+  "detail-second-hub-fr.png": {
+    "label": "42100 Bras · LED ▾",
+    "width": 312,
+    "height": 80
+  },
+  "detail-first-color-fr.png": {
+    "label": "Vert ▾",
+    "width": 130,
+    "height": 80
+  },
+  "detail-second-color-fr.png": {
+    "label": "Bleu ▾",
+    "width": 136,
+    "height": 80
+  },
+  "detail-save-project-fr.png": {
+    "label": "Enregistrer le projet",
+    "width": 128,
+    "height": 128
+  },
+  "detail-open-project-fr.png": {
+    "label": "Ouvrir le projet",
+    "width": 128,
+    "height": 128
+  },
+  "detail-project-name-fr.png": {
+    "label": "Nom du projet",
+    "width": 624,
+    "height": 160
+  },
+  "detail-confirm-save-fr.png": {
+    "label": "Enregistrer",
+    "width": 322,
+    "height": 120
+  },
+  "detail-download-fr.png": {
+    "label": "Télécharger le projet enregistré",
+    "width": 128,
+    "height": 128
+  },
+  "detail-saved-project-fr.png": {
+    "label": "StationEnregistré dans ce navigateur",
+    "width": 1152,
+    "height": 192
+  },
+  "detail-import-fr.png": {
+    "label": "Importer le projet",
+    "width": 448,
+    "height": 120
+  },
+  "detail-offline-hub-fr.png": {
+    "label": "60197 actions",
+    "width": 146,
+    "height": 142
+  },
+  "detail-disabled-tile-fr.png": {
+    "label": "TractionUne erreur inattendue s’est produite. Consultez le journal de diagnostic pour plus de détails.VitesseA - 60197",
+    "width": 354,
+    "height": 124
+  }
+}

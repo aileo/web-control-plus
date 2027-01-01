@@ -66,6 +66,34 @@ export function canHandleKeyboardShortcut(event: KeyboardEvent): boolean {
   );
 }
 
+export function canHandleProgramTestShortcut(
+  event: KeyboardEvent,
+  target?: HTMLElement
+): boolean {
+  if (
+    !target ||
+    document.activeElement !== target ||
+    !(event.target instanceof Node) ||
+    !target.contains(event.target) ||
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.ctrlKey ||
+    event.altKey ||
+    event.metaKey ||
+    targetIsEditable(event.target) ||
+    targetIsNativeButton(event.target) ||
+    document.querySelector('[role="menu"], [role="listbox"]')
+  )
+    return false;
+  const editor = target.closest('[role="dialog"]');
+  return Boolean(
+    editor &&
+    [...document.querySelectorAll('[role="dialog"]')].every(
+      (dialog) => dialog === editor
+    )
+  );
+}
+
 // Build a stable key for one device connection.
 function connectionKey({ uuid, port, connectionId }: ControlTarget): string {
   return JSON.stringify([uuid, port, connectionId]);

@@ -1,8 +1,10 @@
 import React from 'react';
 import { Typography } from '@mui/material';
+import { useErrorMessage } from '../../../utils/error-message';
 
 // Render an error message for a control.
 function Error({ error }: { error?: unknown }) {
+  const formatError = useErrorMessage();
   return error ? (
     <Typography
       role="alert"
@@ -10,9 +12,7 @@ function Error({ error }: { error?: unknown }) {
       color="error"
       sx={{ overflowWrap: 'anywhere' }}
     >
-      {typeof error === 'object' && 'message' in error
-        ? String(error.message)
-        : String(error)}
+      {formatError(error)}
     </Typography>
   ) : null;
 }

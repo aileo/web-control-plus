@@ -2,6 +2,7 @@ import React from 'react';
 import { Box, Typography } from '@mui/material';
 import { legoColors } from '../../../theme/lego';
 import type { ControlOf, DeviceInfo } from '../../../core/types';
+import { useI18n } from '../../../i18n';
 
 // Render the configured roll and pitch readings from a tilt sensor.
 function Tilt({
@@ -11,6 +12,7 @@ function Tilt({
   control: Pick<ControlOf<'tilt'>, 'w' | 'options'>;
   device?: Pick<DeviceInfo, 'events'>;
 }) {
+  const { t } = useI18n();
   const values = device?.events.tilt || [];
   const { rollAxis, pitchAxis, rollReverseFactor, pitchReverseFactor } =
     control.options;
@@ -23,13 +25,16 @@ function Tilt({
   if (roll === null && pitch === null) {
     return (
       <Typography variant="caption" role="status">
-        Waiting for tilt
+        {t('waitingTilt')}
       </Typography>
     );
   }
   // Format a tilt reading with its direction and unit.
-  const label = (name: string, value: number | null) =>
-    `${name}: ${value === null ? 'unavailable' : `${value} degrees`}`;
+  const label = (name: string, value: number | null) => {
+    const reading =
+      value === null ? t('unavailableInline') : t('degrees', { value });
+    return `${name}: ${reading}`;
+  };
   const horizon =
     pitch === null ? 50 : Math.max(0, Math.min(100, 50 - (pitch / 180) * 100));
   const edge = `${horizon}%`;
@@ -58,7 +63,7 @@ function Tilt({
       >
         <Box
           role="img"
-          aria-label={`${label('Roll', roll)}, ${label('Pitch', pitch)}`}
+          aria-label={`${label(t('roll'), roll)}, ${label(t('pitch'), pitch)}`}
           sx={{
             width: 'min(100cqw, 100cqh)',
             aspectRatio: '1',
@@ -146,8 +151,8 @@ function Tilt({
       >
         {(
           [
-            ['Roll', roll],
-            ['Pitch', pitch],
+            [t('roll'), roll],
+            [t('pitch'), pitch],
           ] as const
         ).map(([name, value]) => (
           <Typography

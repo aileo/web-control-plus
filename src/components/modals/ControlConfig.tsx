@@ -27,6 +27,8 @@ import {
 } from '../../core/controls';
 import type { DialogBusyProps } from '../types';
 import useModalAction from '../../core/hooks/useModalAction';
+import { useI18n } from '../../i18n';
+import { useErrorMessage } from '../../utils/error-message';
 
 // A draft may contain incomplete input; the action validates it atomically.
 type Draft = {
@@ -42,6 +44,8 @@ function ControlConfig({
 }: DialogBusyProps & {
   id: string;
 }) {
+  const { t } = useI18n();
+  const errorMessage = useErrorMessage();
   const control = useControl(id);
   const device = useDevice(control?.uuid, control?.port);
   const stepRange = stepAngleRange(device);
@@ -56,13 +60,15 @@ function ControlConfig({
   if (!control)
     return (
       <>
-        <DialogTitle id="control-dialog-title">Control removed</DialogTitle>
+        <DialogTitle id="control-dialog-title">
+          {t('controlRemoved')}
+        </DialogTitle>
         <DialogContent>
-          <Alert severity="info">This control or its hub was removed.</Alert>
+          <Alert severity="info">{t('controlOrHubRemoved')}</Alert>
         </DialogContent>
         <DialogActions>
           <Button color="inherit" onClick={close}>
-            Close
+            {t('close')}
           </Button>
         </DialogActions>
       </>
@@ -84,14 +90,16 @@ function ControlConfig({
         run(() => update(id, draft));
       }}
     >
-      <DialogTitle id="control-dialog-title">Control settings</DialogTitle>
+      <DialogTitle id="control-dialog-title">
+        {t('controlSettings')}
+      </DialogTitle>
       <DialogContent
         dividers
         sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}
       >
         {error && <Alert severity="error">{error}</Alert>}
         <TextField
-          label="Title"
+          label={t('title')}
           value={draft.title}
           required
           disabled={busy}
@@ -109,25 +117,25 @@ function ControlConfig({
             control.options.mode !== 'speed') && (
             <TextField
               select
-              label="Mode"
+              label={t('mode')}
               value={draft.options.mode}
               disabled={busy}
               slotProps={{ select: { native: true } }}
               onChange={(event) => setOption('mode', event.target.value)}
             >
-              <option value="speed">Speed</option>
+              <option value="speed">{t('speed')}</option>
               {(servoAvailable || control.options.mode === 'servo') && (
-                <option value="servo">Servo</option>
+                <option value="servo">{t('servo')}</option>
               )}
               {control.type === 'arrows' &&
                 (stepAvailable || control.options.mode === 'step') && (
-                  <option value="step">Step</option>
+                  <option value="step">{t('step')}</option>
                 )}
             </TextField>
           )}
         {control.type === 'arrows' && draft.options.mode === 'step' && (
           <TextField
-            label="Step angle (degrees)"
+            label={t('stepAngle')}
             type="number"
             value={draft.options.angle}
             required
@@ -164,20 +172,19 @@ function ControlConfig({
               motorPositionCapabilities(device).finiteAngle &&
               draft.options.mode === 'step' ? (
                 <Typography variant="caption">
-                  Verified absolute angle range:{' '}
-                  {device.positionDriver.absoluteAngle.min} to{' '}
-                  {device.positionDriver.absoluteAngle.max} degrees.
+                  {t('verifiedAngleRange', {
+                    min: device.positionDriver.absoluteAngle.min,
+                    max: device.positionDriver.absoluteAngle.max,
+                  })}
                 </Typography>
               ) : (
                 draft.options.mode === 'step' &&
                 !stepAvailable && (
-                  <Alert severity="info">
-                    Step positioning is unavailable on this device.
-                  </Alert>
+                  <Alert severity="info">{t('stepPositionUnavailable')}</Alert>
                 )
               )}
               {position.error && (
-                <Alert severity="error">{String(position.error)}</Alert>
+                <Alert severity="error">{errorMessage(position.error)}</Alert>
               )}
             </>
           )}
@@ -207,13 +214,13 @@ function ControlConfig({
           disabled={busy}
           sx={{ mr: 'auto' }}
         >
-          Remove control
+          {t('removeControl')}
         </Button>
         <Button color="inherit" onClick={close} disabled={busy}>
-          Cancel
+          {t('cancel')}
         </Button>
         <Button type="submit" variant="contained" disabled={busy}>
-          Save
+          {t('save')}
         </Button>
       </DialogActions>
     </Box>

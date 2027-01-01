@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="À propos de Web Control Plus et comment contribuer.">
+  <title>À propos et contribuer | Web Control Plus</title>
+  <link rel="stylesheet" href="../../guide.css">
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="../../">Web Control Plus</a>
+  <nav aria-label="Navigation principale"><a href="../../">Ouvrir l'application</a><a href="../../help/fr/">Aide</a><a href="./" aria-current="page">À propos et contribuer</a></nav>
+  <nav class="language" aria-label="Langue"><a href="../" lang="en" hreflang="en">English</a><span aria-current="true">Français</span></nav>
+</div></header>
+<main>
+  <h1>À propos et contribuer</h1>
+  <p class="intro">Web Control Plus est un tableau de commande libre dans le navigateur pour les hubs LEGO Bluetooth compatibles. Dispose des contrôles sur un tableau, pilote les moteurs et les lumières, et observe les capteurs.</p>
+  <nav aria-label="Sur cette page"><a href="#project">Le projet</a> · <a href="#contribute">Contribuer</a> · <a href="#development">Développement</a></nav>
+  <section id="project">
+    <h2>Le projet</h2>
+    <p>L'application fonctionne dans un navigateur compatible Web Bluetooth, en HTTPS ou sur localhost. L'accès au matériel s'effectue dans le navigateur. Les projets sont enregistrés localement dans ce navigateur, sans synchronisation automatique. Le projet est sous licence MIT ; LEGO est une marque du groupe LEGO.</p>
+    <p>La V1 a été développée à la main. Les changements de la V2 sont initiés par des humains avec une aide importante de l'IA. Consulte le <a href="https://github.com/aileo/web-control-plus">code source et la licence sur GitHub</a>. Pour démarrer et jouer en sécurité, lis le <a href="../../help/fr/">guide pas à pas</a>.</p>
+  </section>
+  <section id="contribute">
+    <h2>Tout le monde peut aider</h2>
+    <ol>
+      <li><strong>Partage ton avis.</strong> Recherche d'abord parmi les <a href="https://github.com/aileo/web-control-plus/issues">signalements</a>. Décris ce que tu attendais, ce qui s'est passé, ton navigateur et les modèles de hub et d'appareil concernés. Ne publie jamais d'informations privées.</li>
+      <li><strong>Améliore le guide ou les traductions.</strong> Propose une formulation plus claire, corrige une erreur ou suggère une explication accessible. Garde les pages françaises et anglaises cohérentes.</li>
+      <li><strong>Contribue au code.</strong> Crée une copie du dépôt, réalise une modification ciblée, lance les vérifications ci-dessous et ouvre une pull request expliquant la modification et les tests effectués. Discute d'abord des changements importants dans un signalement.</li>
+      <li><strong>Teste le matériel avec prudence.</strong> Les tests simulés ne prouvent pas la compatibilité physique. Utilise une installation sûre, surveille les pièces mobiles et garde un moyen physique d'arrêter le modèle. Indique l'appareil et le micrologiciel exacts si nécessaire.</li>
+    </ol>
+    <p>Les enfants doivent demander à un parent ou responsable avant de créer un compte, de publier des informations ou de manipuler le matériel.</p>
+  </section>
+  <section id="development">
+    <h2>Présentation technique</h2>
+    <p>L'application utilise React, TypeScript, Material UI et Vite. Web Bluetooth se connecte aux hubs via la bibliothèque <code>node-poweredup</code>. Les fournisseurs React gèrent la navigation, les hubs, les appareils, les contrôles et les notifications ; le tableau assemble les contrôles des appareils. Les pages statiques d'aide et de présentation sont copiées depuis <code>public</code> dans la compilation Vite.</p>
+    <h3>Exécuter en local</h3>
+    <ol>
+      <li>Clone le <a href="https://github.com/aileo/web-control-plus">dépôt</a> et lis le <a href="https://github.com/aileo/web-control-plus/blob/main/DEVELOPMENT.md">guide de développement</a>.</li>
+      <li>Démarre l'environnement Docker avec <code>docker compose up --build --watch</code>, ou utilise Node.js 24 et les instructions sans Docker du guide.</li>
+      <li>Ouvre <code>http://localhost:8000/</code>. Bluetooth nécessite un navigateur compatible et un contexte sécurisé ; localhost convient.</li>
+      <li>Lance les tests, le lint, la vérification des types et la compilation de production indiqués dans le guide avant de proposer des changements. Utilise les tests simulés pour les régressions et décris séparément les éventuels essais matériels.</li>
+    </ol>
+    <p>Le <a href="https://github.com/aileo/web-control-plus/blob/main/DEVELOPMENT.md">guide de développement</a> fait référence pour les commandes, l'architecture et les étapes de publication. Les versions publiées sont déployées sur GitHub Pages depuis le répertoire compilé <code>dist</code>.</p>
+  </section>
+</main>
+<footer><a href="../../">Retour à l'application</a> · <a href="../../help/fr/">Aide</a> · <a href="https://github.com/aileo/web-control-plus">GitHub</a></footer>
+</body>
+</html>

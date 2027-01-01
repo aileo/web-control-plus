@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="About Web Control Plus and how to contribute.">
+  <title>About and contribute | Web Control Plus</title>
+  <link rel="stylesheet" href="../guide.css">
+</head>
+<body>
+<header><div class="bar">
+  <a class="brand" href="../">Web Control Plus</a>
+  <nav aria-label="Main navigation"><a href="../">Open the app</a><a href="../help/">Help</a><a href="./" aria-current="page">About &amp; contribute</a></nav>
+  <nav class="language" aria-label="Language"><span aria-current="true">English</span><a href="fr/" lang="fr" hreflang="fr">Français</a></nav>
+</div></header>
+<main>
+  <h1>About &amp; contribute</h1>
+  <p class="intro">Web Control Plus is an open-source browser control panel for compatible LEGO Bluetooth hubs. Arrange controls on a board, operate motors and lights, and see sensor readings.</p>
+  <nav aria-label="On this page"><a href="#project">The project</a> · <a href="#contribute">Contribute</a> · <a href="#development">Development</a></nav>
+  <section id="project">
+    <h2>The project</h2>
+    <p>The app runs in a Web Bluetooth-capable browser over HTTPS or localhost. Hardware access happens in the browser. Projects are saved locally in that browser, not automatically synced. The project is MIT-licensed; LEGO is a trademark of the LEGO Group.</p>
+    <p>V1 was built by hand. V2 changes are human-initiated with substantial AI support. Find the <a href="https://github.com/aileo/web-control-plus">source code and license on GitHub</a>. For setup and safe use, see the <a href="../help/">step-by-step guide</a>.</p>
+  </section>
+  <section id="contribute">
+    <h2>Everyone can help</h2>
+    <ol>
+      <li><strong>Share feedback.</strong> Search the <a href="https://github.com/aileo/web-control-plus/issues">issues</a> first. Describe what you expected, what happened, your browser and relevant hub/device models. Never post private information.</li>
+      <li><strong>Improve the guide or translations.</strong> Suggest clearer wording, correct a mistake or propose an accessible explanation. Keep English and French pages consistent.</li>
+      <li><strong>Contribute code.</strong> Fork the repository, make a focused change, run the checks described below, and open a pull request explaining the change and how you tested it. Discuss large changes in an issue first.</li>
+      <li><strong>Try hardware responsibly.</strong> Simulated tests do not establish physical compatibility. Use a safe setup, watch moving parts and keep a physical way to stop the model. Report the exact device and firmware when relevant.</li>
+    </ol>
+    <p>Children should ask a parent or guardian before creating accounts, publishing information, or working with hardware.</p>
+  </section>
+  <section id="development">
+    <h2>Technical overview</h2>
+    <p>The app uses React, TypeScript, Material UI and Vite. Web Bluetooth connects to hubs through the <code>node-poweredup</code> library. React providers manage navigation, hubs, devices, controls and notifications; the board composes device controls. The static help and about pages are copied from <code>public</code> into the Vite build.</p>
+    <h3>Run locally</h3>
+    <ol>
+      <li>Clone the <a href="https://github.com/aileo/web-control-plus">repository</a> and read the <a href="https://github.com/aileo/web-control-plus/blob/main/DEVELOPMENT.md">developer guide</a>.</li>
+      <li>Start the Docker development environment with <code>docker compose up --build --watch</code>, or use Node.js 24 and the guide's non-Docker setup.</li>
+      <li>Open <code>http://localhost:8000/</code>. Bluetooth needs a supported browser and a secure context; localhost qualifies.</li>
+      <li>Run the documented tests, lint, typecheck and production build before proposing changes. Use simulated tests for regressions and describe any physical hardware testing separately.</li>
+    </ol>
+    <p>The <a href="https://github.com/aileo/web-control-plus/blob/main/DEVELOPMENT.md">developer guide</a> is the source of truth for commands, architecture and release steps. Published releases are deployed to GitHub Pages from the built <code>dist</code> directory.</p>
+  </section>
+</main>
+<footer><a href="../">Back to the app</a> · <a href="../help/">Help</a> · <a href="https://github.com/aileo/web-control-plus">GitHub</a></footer>
+</body>
+</html>

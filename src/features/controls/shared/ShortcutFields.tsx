@@ -4,6 +4,31 @@ import Clear from '@mui/icons-material/Clear';
 import type { ControlType } from '../types';
 import { controlTypes } from '../definitions';
 import { normalizeShortcutKey, shortcutLabel } from './shortcuts';
+import { useI18n, type MessageKey } from '../../../i18n';
+
+const actionKeys: Record<string, MessageKey> = {
+  forwardKey: 'forward',
+  backwardKey: 'backward',
+  stopKey: 'stopControl',
+  toggleKey: 'toggle',
+  increase10Key: 'increase10',
+  increase1Key: 'increase1',
+  decrease1Key: 'decrease1',
+  decrease10Key: 'decrease10',
+};
+const keyboardKeys: Record<string, MessageKey> = {
+  Space: 'keySpace',
+  ArrowUp: 'keyArrowUp',
+  ArrowDown: 'keyArrowDown',
+  ArrowLeft: 'keyArrowLeft',
+  ArrowRight: 'keyArrowRight',
+  Backspace: 'keyBackspace',
+  Delete: 'keyDelete',
+  Home: 'keyHome',
+  End: 'keyEnd',
+  PageUp: 'keyPageUp',
+  PageDown: 'keyPageDown',
+};
 
 // Render editable keyboard bindings declared by a control type.
 export default function ShortcutFields({
@@ -17,23 +42,25 @@ export default function ShortcutFields({
   busy: boolean;
   setOption: (key: string, value: string | number | boolean) => void;
 }) {
+  const { t, locale } = useI18n();
   const fields = controlTypes[type].shortcutFields;
   if (!fields.length) return null;
   return (
     <>
-      <Typography variant="subtitle2">Action keys (optional)</Typography>
-      <Typography variant="caption">
-        Focus a field and press a key. Shared keys operate all matching
-        controls, once per press. Keys are inactive while typing or in
-        menus/dialogs. Space, Enter, Tab, and Escape are reserved for native
-        activation and navigation.
-      </Typography>
+      <Typography variant="subtitle2">{t('actionKeys')}</Typography>
+      <Typography variant="caption">{t('shortcutHint')}</Typography>
       {fields.map(({ option, label }) => (
         <TextField
           key={option}
-          label={`${label} key`}
-          value={shortcutLabel(String(options[option] ?? ''))}
-          placeholder="Not assigned"
+          label={t('shortcutKey', {
+            action: actionKeys[option] ? t(actionKeys[option]) : label,
+          })}
+          value={
+            keyboardKeys[shortcutLabel(String(options[option] ?? ''))]
+              ? t(keyboardKeys[shortcutLabel(String(options[option] ?? ''))])
+              : shortcutLabel(String(options[option] ?? ''))
+          }
+          placeholder={t('notAssigned')}
           disabled={busy}
           onKeyDown={(event) => {
             if (
@@ -60,7 +87,12 @@ export default function ShortcutFields({
               endAdornment: (
                 <IconButton
                   type="button"
-                  aria-label={`Clear ${label.toLowerCase()} key`}
+                  aria-label={t('clearShortcut', {
+                    action: (actionKeys[option]
+                      ? t(actionKeys[option])
+                      : label
+                    ).toLocaleLowerCase(locale),
+                  })}
                   disabled={busy || !options[option]}
                   onClick={() => setOption(option, '')}
                 >

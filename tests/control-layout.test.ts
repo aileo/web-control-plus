@@ -8,6 +8,21 @@ const layout = loadSource('core/control-layout');
 const { controlTypes, getControlTypes, controlOptions } = definitions;
 const { canPlace, findSpace, snapSize } = layout;
 
+test('program resizing snaps only to square sizes, using the shared nearest-size rules', () => {
+  const { programSizes } = loadSource('core/program');
+  for (const [w, h, expected] of [
+    [0, 0, 1],
+    [1.4, 1.4, 1],
+    [1.6, 1.6, 2],
+    [2, 1, 1],
+    [1, 2, 1],
+    [8, 8, 2],
+  ]) {
+    const size = layout.snapToSize(programSizes, w, h);
+    assert.deepEqual([size.w, size.h], [expected, expected]);
+  }
+});
+
 test('registry offers Stop for every supported motor, not sensors', () => {
   const types = (type: number) =>
     Array.from(

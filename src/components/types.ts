@@ -7,9 +7,9 @@ export type DialogBusyProps = {
 };
 
 export type LayoutGesture = 'move' | 'resize';
-export type StartGesture = (
+export type StartGesture<T extends Rect & { id: string } = Control> = (
   event: React.PointerEvent<HTMLElement>,
-  control: Control,
+  control: T,
   kind: LayoutGesture
 ) => void;
 

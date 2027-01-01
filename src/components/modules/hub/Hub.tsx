@@ -29,11 +29,12 @@ import {
 } from '../../../core/hooks';
 import Device from '../device/Device';
 import HubButton from './HubButton';
-import errorMessage from '../../../utils/error-message';
+import { useErrorMessage } from '../../../utils/error-message';
 import { useI18n } from '../../../i18n';
 
 // Render one hub's status, devices, and available hub actions.
 function Hub({ uuid }: { uuid: string }) {
+  const errorMessage = useErrorMessage();
   const { t } = useI18n();
   const hub = useHub(uuid);
   const disconnect = useDisconnectHub();
@@ -51,7 +52,7 @@ function Hub({ uuid }: { uuid: string }) {
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const [handoff, setHandoff] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const id = useId();
   const open = hubMenu === uuid && !modalOpen && Boolean(anchor);
 
@@ -112,7 +113,7 @@ function Hub({ uuid }: { uuid: string }) {
     try {
       await action(uuid);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(cause);
     } finally {
       setPending(false);
     }
@@ -342,7 +343,7 @@ function Hub({ uuid }: { uuid: string }) {
           )}
         </Box>
       </Popover>
-      {error && <Alert severity="error">{error}</Alert>}
+      {Boolean(error) && <Alert severity="error">{errorMessage(error)}</Alert>}
     </Box>
   );
 }

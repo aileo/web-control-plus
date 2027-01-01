@@ -8,6 +8,7 @@ import {
   useClearControlsError,
   useRetryControls,
   useUpdateControl,
+  useUpdateProgramLayout,
   usePostMessage,
   usePrograms,
   useSelectedBoardId,
@@ -18,18 +19,23 @@ import {
   canPlace,
   findSpace,
   snapSize,
+  snapToSize,
 } from '../../../core/control-layout';
 import GridLayout from './GridLayout';
 import GridControls from './GridControls';
 import BoardInstructions from './BoardInstructions';
-import ProgramTile from './ProgramTile';
+import { programSizes, type ProgramTile } from '../../../core/program';
 import type { Control, Rect } from '../../../core/types';
 import type { LayoutGesture, LayoutPreview, StartGesture } from '../../types';
-import errorMessage from '../../../utils/error-message';
+import { useErrorMessage } from '../../../utils/error-message';
+import { useI18n } from '../../../i18n';
 
+type LayoutTarget =
+  { type: 'control'; tile: Control } | { type: 'program'; tile: ProgramTile };
 type Gesture = {
   kind: LayoutGesture;
-  control: Control;
+  target: LayoutTarget;
+  boardId: string;
   origin: { x: number; y: number };
   pointerId: number;
   element: HTMLElement;
@@ -38,6 +44,8 @@ const rectangleKeys = ['x', 'y', 'w', 'h'] as const;
 
 // Render the board and coordinate pointer-based control layout gestures.
 function Grid({ flushTop = false }: { flushTop?: boolean }) {
+  const errorMessage = useErrorMessage();
+  const { t } = useI18n();
   const controls = useControls();
   const occupancy = useBoardOccupancy();
   const instructions = useBoardInstructions();
@@ -45,6 +53,7 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
   const clearError = useClearControlsError();
   const retry = useRetryControls();
   const update = useUpdateControl();
+  const updateProgramLayout = useUpdateProgramLayout();
   const postMessage = usePostMessage();
   const programs = usePrograms();
   const selectedBoard = useSelectedBoardId();
@@ -75,8 +84,20 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
     };
   }, [cancel]);
   useEffect(() => {
-    if (gesture.current && !controls.has(gesture.current.control.id)) cancel();
-  }, [controls, cancel]);
+    const active = gesture.current;
+    if (
+      active &&
+      (active.boardId !== selectedBoard ||
+        (active.target.type === 'control'
+          ? !controls.has(active.target.tile.id)
+          : !programs.some(
+              (program) =>
+                program.id === active.target.tile.id &&
+                program.boardId === selectedBoard
+            )))
+    )
+      cancel();
+  }, [controls, programs, selectedBoard, cancel]);
 
   // Convert a pointer event into grid coordinates.
   const point = (event: React.PointerEvent<HTMLElement>) => {
@@ -87,19 +108,28 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
     };
   };
   // Capture the control and pointer at the start of a layout gesture.
-  const start: StartGesture = (event, control, kind) => {
+  const start = (
+    event: React.PointerEvent<HTMLElement>,
+    target: LayoutTarget,
+    kind: LayoutGesture
+  ) => {
     if (event.button !== 0 || !event.isPrimary || gesture.current) return;
     event.preventDefault();
     event.currentTarget.setPointerCapture?.(event.pointerId);
     gesture.current = {
       kind,
-      control,
+      target,
+      boardId: selectedBoard,
       origin: point(event),
       pointerId: event.pointerId,
       element: event.currentTarget,
     };
-    setPreview({ id: control.id, rect: control, valid: true });
+    setPreview({ id: target.tile.id, rect: target.tile, valid: true });
   };
+  const startControl: StartGesture = (event, tile, kind) =>
+    start(event, { type: 'control', tile }, kind);
+  const startProgram: StartGesture<ProgramTile> = (event, tile, kind) =>
+    start(event, { type: 'program', tile }, kind);
   // Calculate the proposed control placement for the active pointer.
   const candidate = (
     event: React.PointerEvent<HTMLElement>
@@ -109,7 +139,8 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
     const position = point(event);
     const dx = position.x - active.origin.x;
     const dy = position.y - active.origin.y;
-    const { control, kind } = active;
+    const { target, kind } = active;
+    const control = target.tile;
     const rect: Rect =
       kind === 'move'
         ? {
@@ -121,7 +152,9 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
         : {
             x: control.x,
             y: control.y,
-            ...snapSize(control.type, control.w + dx, control.h + dy),
+            ...(target.type === 'control'
+              ? snapSize(target.tile.type, control.w + dx, control.h + dy)
+              : snapToSize(programSizes, control.w + dx, control.h + dy)),
           };
     return {
       id: control.id,
@@ -137,32 +170,40 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
   // Apply a completed move or resize to the selected control.
   const apply = async (active: Gesture, next: LayoutPreview) => {
     cancel();
-    const current = controls.get(active.control.id);
+    const current =
+      active.target.type === 'control'
+        ? controls.get(active.target.tile.id)
+        : programs.find((program) => program.id === active.target.tile.id);
     if (
       !current ||
-      rectangleKeys.some((key) => current[key] !== active.control[key])
+      active.boardId !== selectedBoard ||
+      rectangleKeys.some((key) => current[key] !== active.target.tile[key])
     ) {
       postMessage({
         level: 'warning',
-        text: 'Control changed. Try again.',
+        text: t(
+          active.target.type === 'control' ? 'controlChanged' : 'programChanged'
+        ),
       });
       return;
     }
     if (!next.valid) {
       postMessage({
         level: 'warning',
-        text: 'That space is outside the board or occupied. Control unchanged.',
+        text: t('spaceOccupied'),
       });
       return;
     }
     if (rectangleKeys.every((key) => current[key] === next.rect[key])) return;
     try {
-      await update(next.id, next.rect);
-      const verb = active.kind === 'move' ? 'moved' : 'resized';
+      if (active.target.type === 'control') await update(next.id, next.rect);
+      else updateProgramLayout(next.id, next.rect, active.target.tile);
       if (mounted.current)
         postMessage({
           level: 'success',
-          text: `${current.title} ${verb}.`,
+          text: t(active.kind === 'move' ? 'controlMoved' : 'controlResized', {
+            name: current.title,
+          }),
         });
     } catch (cause) {
       if (mounted.current)
@@ -194,10 +235,8 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
     >
       {full && (
         <Alert severity="warning" sx={{ mb: 1 }}>
-          Board full.{' '}
-          {instructions
-            ? 'Dismiss the help tile or remove a control to make space.'
-            : 'Remove a control to make space.'}
+          {t('boardFull')}{' '}
+          {t(instructions ? 'boardFullHelp' : 'boardFullRemove')}
         </Alert>
       )}
       {Boolean(error) && (
@@ -207,7 +246,7 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
           sx={{ mb: 1 }}
           action={
             <Button color="inherit" size="small" onClick={retry}>
-              Retry sensors
+              {t('retrySensors')}
             </Button>
           }
         >
@@ -222,12 +261,14 @@ function Grid({ flushTop = false }: { flushTop?: boolean }) {
         onPointerCancel={cancel}
       >
         <BoardInstructions boardRef={board} />
-        <GridControls controls={controls} onGesture={start} />
-        {programs
-          .filter((program) => program.boardId === selectedBoard)
-          .map((program) => (
-            <ProgramTile key={program.id} program={program} />
-          ))}
+        <GridControls
+          controls={controls}
+          onGesture={startControl}
+          programs={programs.filter(
+            (program) => program.boardId === selectedBoard
+          )}
+          onProgramGesture={startProgram}
+        />
         {preview && (
           <Box
             data-layout-preview={preview.valid ? 'valid' : 'invalid'}

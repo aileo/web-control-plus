@@ -10,6 +10,7 @@ import {
 import createBoardPattern from '../../../core/board-pattern';
 import { legoColors, studSx } from '../../../theme/lego';
 import type { BoardRef } from '../../types';
+import { useI18n } from '../../../i18n';
 
 const plates = createBoardPattern();
 
@@ -28,6 +29,7 @@ function GridLayout({
   onPointerCancel: React.PointerEventHandler<HTMLDivElement>;
   alignTop?: boolean;
 }>) {
+  const { t } = useI18n();
   const viewport = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0);
   useLayoutEffect(() => {
@@ -73,7 +75,7 @@ function GridLayout({
           ref={boardRef}
           data-control-board
           role="region"
-          aria-label="Control board, 10 columns and 6 rows"
+          aria-label={t('controlBoardAria')}
           tabIndex={-1}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}

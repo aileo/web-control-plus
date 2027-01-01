@@ -21,6 +21,7 @@ import {
 const Grid = loadSource('components/modules/grid/Grid').default;
 const Modal = loadSource('components/Modal').default;
 const Hub = loadSource('components/modules/hubs/Hub').default;
+const { I18nProvider } = loadSource('i18n');
 const render = () =>
   React.createElement(
     React.Fragment,
@@ -67,6 +68,46 @@ const boardGeometry = () => {
     new window.DOMRect(-200, 50, 1440, 864);
   return board;
 };
+
+test('French control settings translate release options and still save changes', async (t) => {
+  const view = await mount(t, {
+    configureWindow: (window) =>
+      window.localStorage.setItem('web-control-plus:language', 'fr'),
+    render: () => React.createElement(I18nProvider, null, render()),
+  });
+  fakeHub();
+  await act(() => view.api.addHub());
+  for (const [type, option, label] of [
+    ['slider', 'resetOnRelease', 'Revenir à zéro au relâchement'],
+    ['arrows', 'stopOnRelease', 'Arrêter au relâchement'],
+  ] as const) {
+    const control = await create(view, type, 'A', {
+      options: { [option]: true },
+    });
+    await act(() => view.api.openModal('controlConfig', { id: control.id }));
+    const dialog = query(document, '[role="dialog"]');
+    assert.match(visibleText(dialog), /Paramètres du contrôle/);
+    assert.doesNotMatch(
+      visibleText(dialog),
+      /Reset to zero on release|Stop on release|Changes apply/
+    );
+    assert.ok(field('Titre'));
+    const checkbox = asInput(field(label));
+    assert.equal(checkbox.checked, true);
+    await click(checkbox);
+    assert.equal(checkbox.checked, false);
+    assert.ok(button('Enregistrer', dialog));
+    await submit();
+    const saved = view.api.controls.get(control.id);
+    assert.equal(
+      type === 'slider'
+        ? controlOf(saved, 'slider').options.resetOnRelease
+        : controlOf(saved, 'arrows').options.stopOnRelease,
+      false
+    );
+    assert.equal(document.querySelector('[role="dialog"]'), null);
+  }
+});
 
 test('color chooser creates live named swatches alongside distance and supports dedicated sensors', async (t) => {
   const view = await mount(t, { render });
@@ -337,6 +378,7 @@ test('device activation closes the popup; dialogs create/configure/remove with n
       /not available/
     );
   });
+
   assert.equal(hub.devices.A.speeds.length, 0);
   assert.equal(document.activeElement, trigger);
   await click(button('Configure Motor arrows'));
@@ -370,6 +412,27 @@ test('device activation closes the popup; dialogs create/configure/remove with n
   await click(button('Configure My train'));
   await click(button('Remove control'));
   assert.equal(view.api.controls.size, 0);
+});
+
+test('French device choices and motor modes are localized without operating previews', async (t) => {
+  const view = await mount(t, {
+    configureWindow: (window) =>
+      window.localStorage.setItem('web-control-plus:language', 'fr'),
+    render: () => React.createElement(I18nProvider, null, render()),
+  });
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  const trigger = button('Test hub actions');
+  trigger.getBoundingClientRect = () => new window.DOMRect(10, 10, 40, 40);
+  await click(trigger);
+  await click(button('Créer une commande pour A : Grand moteur'));
+  assert.match(
+    query(document, '[role="dialog"]').textContent,
+    /Choisir un contrôle/
+  );
+  await click(button('Choisir Flèches moteur - Vitesse'));
+  assert.ok(button('Créer Flèches moteur - Vitesse, 2 par 1'));
+  assert.equal(hub.devices.A.speeds.length, 0);
 });
 
 test('modal actions block duplicate submissions and preserve a failed draft for retry', async (t) => {
@@ -504,14 +567,17 @@ test('board move/resize snap, account for scroll offsets, and roll back invalid 
   assert.equal(view.api.controls.get(control.id), before);
   assert.match(present(region).textContent, /Control unchanged/);
   assert.equal(present(view.api.toastMessages.at(-1)).level, 'warning');
-  const count = view.api.toastMessages.length;
+  const messageIds = new Set(view.api.toastMessages.map(({ id }) => id));
   await pointer(move, 'pointerdown', { clientX: 300, clientY: 400 });
   await pointer(present(board), 'pointermove', { clientX: 300, clientY: 544 });
   await pointer(present(board), 'pointercancel');
   assert.equal(document.querySelector('[data-layout-preview]'), null);
   assert.equal(view.api.controls.get(control.id), before);
   assert.equal(view.api.controls.get(obstacle.id), obstacle);
-  assert.equal(view.api.toastMessages.length, count);
+  assert.equal(
+    view.api.toastMessages.some(({ id }) => !messageIds.has(id)),
+    false
+  );
   await pointer(move, 'pointerdown', { clientX: 300, clientY: 400 });
   await act(() => view.api.update(control.id, { x: 4 }));
   await pointer(present(board), 'pointerup', { clientX: 300, clientY: 400 });

@@ -83,14 +83,21 @@ export function snapSize(
   width: number,
   height: number
 ): Size {
-  if (
-    !controlTypes[type] ||
-    !Number.isFinite(width) ||
-    !Number.isFinite(height)
-  ) {
+  if (!controlTypes[type]) {
     throw new Error('Invalid control size');
   }
-  return controlTypes[type].sizes.reduce((closest, size) =>
+  return snapToSize(controlTypes[type].sizes, width, height);
+}
+
+export function snapToSize(
+  sizes: readonly Size[],
+  width: number,
+  height: number
+): Size {
+  if (!sizes.length || !Number.isFinite(width) || !Number.isFinite(height)) {
+    throw new Error('Invalid control size');
+  }
+  return sizes.reduce((closest, size) =>
     (size.w - width) ** 2 + (size.h - height) ** 2 <
     (closest.w - width) ** 2 + (closest.h - height) ** 2
       ? size

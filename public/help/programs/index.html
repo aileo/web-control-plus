@@ -1,0 +1,1539 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      name="description"
+      content="Build a Blockly train program one illustrated block and button at a time."
+    />
+    <title>Program tiles | Web Control Plus</title>
+    <link rel="stylesheet" href="../../guide.css" />
+  </head>
+  <body class="help-site">
+    <a class="skip" href="#main">Skip to content</a>
+    <header>
+      <div class="bar">
+        <a class="brand" href="../../">Web Control Plus</a>
+        <nav aria-label="Main navigation">
+          <a href="../../">Open the app</a><a href="../">Help</a
+          ><a href="../../about/">About &amp; contribute</a>
+        </nav>
+        <nav class="language" aria-label="Language">
+          <span aria-current="true">English</span
+          ><a href="../fr/programs/" lang="fr" hreflang="fr">Français</a>
+        </nav>
+      </div>
+    </header>
+    <div class="help-board">
+      <div class="stud-field">
+        <main id="main">
+          <div class="hero tile-flow">
+            <div class="tile-grid">
+              <h1
+                class="tile-title help-tile tile-center"
+                data-size="4x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+              >
+                <span class="tile-copy"
+                  ><span class="part-number">3. </span>
+                  Build a program
+                </span>
+              </h1>
+              <p
+                class="tile-text help-tile intro wide-center"
+                data-size="3x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+              >
+                <span class="tile-copy">
+                  Connect blocks to control a motor, a sensor or two hub lights.
+                </span>
+              </p>
+            </div>
+          </div>
+          <nav class="mission-nav tile-flow" aria-label="Help topics">
+            <div class="tile-grid">
+              <a
+                href="../"
+                class="help-tile"
+                data-size="2x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+                data-part="1"
+                ><span class="tile-copy"
+                  ><span class="part-number">1. </span>Get started</span
+                ></a
+              >
+              <a
+                href="../board/"
+                class="help-tile"
+                data-size="2x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+                data-part="2"
+                ><span class="tile-copy"
+                  ><span class="part-number">2. </span>Board</span
+                ></a
+              >
+              <a
+                href="./"
+                aria-current="page"
+                class="help-tile"
+                data-size="2x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+                data-part="3"
+                ><span class="tile-copy"
+                  ><span class="part-number">3. </span>Programs</span
+                ></a
+              >
+              <a
+                href="../projects/"
+                class="help-tile"
+                data-size="2x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+                data-part="4"
+                ><span class="tile-copy"
+                  ><span class="part-number">4. </span>Save &amp; share</span
+                ></a
+              >
+              <a
+                href="../parents/"
+                class="help-tile"
+                data-size="2x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+                data-part="5"
+                ><span class="tile-copy"
+                  ><span class="part-number">5. </span>For parents</span
+                ></a
+              >
+            </div>
+          </nav>
+          <div class="tile-grid">
+            <p
+              class="tile-text help-tile notice"
+              data-size="3x2"
+              data-wide-size="4x1"
+              data-tablet-size="4x1"
+            >
+              <span class="tile-copy">
+                <strong>Before Run:</strong> An adult checks the motor,
+                direction and clear space. Keep a physical stop ready. A program
+                cannot guarantee a safe stop.
+              </span>
+            </p>
+          </div>
+          <section id="train" class="tile-flow">
+            <div class="tile-grid">
+              <h2
+                class="tile-title help-tile tile-center"
+                data-size="4x1"
+                data-wide-size="3x1"
+                data-tablet-size="2x1"
+              >
+                Example 1: run a train for one second
+              </h2>
+              <p
+                class="tile-text help-tile"
+                data-size="3x1"
+                data-wide-size="3x1"
+                data-tablet-size="3x1"
+              >
+                <span class="tile-copy">
+                  Use a compatible train such as 60197. Images show real Blockly
+                  blocks with simulated hardware.
+                </span>
+              </p>
+            </div>
+            <ol class="actions" role="list">
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >1</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Add a program tile
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="1x2"
+                  data-wide-size="2x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target icon"
+                      ><img
+                        src="../images/detail-add-program-en.png"
+                        alt="Add program button with its puzzle-piece and plus icons."
+                        style="--image-width: 64px"
+                    /></span>
+                  </div>
+                  <figcaption>
+                    <span data-ui-key="addProgram">Add program</span>
+                  </figcaption>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    Select this top-bar button. The editor opens.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >2</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Add a Motor block
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="4x2"
+                  data-wide-size="3x2"
+                  data-tablet-size="3x2"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-motor-block-en.png"
+                        alt="Single Motor block with a speed-number input in Blockly."
+                        style="--image-width: 250px"
+                    /></span>
+                  </div>
+                  <figcaption>
+                    <span data-ui-key="programMotor">Motor</span>
+                  </figcaption>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    Drag a Motor block from Motors into the workspace.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >3</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Choose the motor target
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="2x1"
+                  data-wide-size="2x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-motor-target-en.png"
+                        alt="Motor target field identifying the 60197 hub and port A."
+                        style="--image-width: 100px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    Select your train's hub and actual motor port in the
+                    dropdown.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >4</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Set a small speed
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile icon-tile"
+                  data-size="1x1"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-speed-en.png"
+                        alt="Number input set to 20 inside the Motor block."
+                        loading="lazy"
+                        style="--image-width: 40px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  <span class="tile-copy"> Set the speed number to 20. </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >5</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Snap on a wait
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="4x2"
+                  data-wide-size="3x2"
+                  data-tablet-size="3x2"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-wait-block-en.png"
+                        alt="Motor block followed by Wait seconds set to 1, before adding Stop."
+                        loading="lazy"
+                        style="--image-width: 250px"
+                    /></span>
+                  </div>
+                  <figcaption>
+                    <span data-ui-key="programWait">Wait seconds</span>
+                  </figcaption>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    From Time, snap Wait seconds below Motor, with a value of 1.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >6</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Finish with Stop motor
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="4x4"
+                  data-wide-size="3x2"
+                  data-tablet-size="3x2"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-stop-chain-en.png"
+                        alt="Completed Motor 20, Wait 1, Stop motor chain for 60197 A."
+                        loading="lazy"
+                        style="--image-width: 250px"
+                    /></span>
+                  </div>
+                  <figcaption>
+                    <span data-ui-key="programStopMotor">Stop motor</span>
+                  </figcaption>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    Snap Stop motor below Wait. It must target the same motor.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >7</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Save the blocks
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="2x2"
+                  data-wide-size="2x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target icon"
+                      ><img
+                        src="../images/detail-editor-save-en.png"
+                        alt="Yellow Save button at the bottom of the program editor."
+                        loading="lazy"
+                        style="--image-width: 93px"
+                    /></span>
+                  </div>
+                  <figcaption><span data-ui-key="save">Save</span></figcaption>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    Select Save to close the editor with this workspace.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >8</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Run the program
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile icon-tile"
+                  data-size="2x2"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target icon"
+                      ><img
+                        src="../images/detail-run-en.png"
+                        alt="Green Run button in the center of a program tile."
+                        loading="lazy"
+                        style="--image-width: 84px"
+                    /></span>
+                  </div>
+                  <figcaption>
+                    <span data-ui-key="programRun">Run</span>
+                  </figcaption>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="2x2"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x2"
+                >
+                  <span class="tile-copy">
+                    Select Run to start the motor. After one second, the program
+                    requests a motor stop.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >9</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Stop the program
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile icon-tile"
+                  data-size="2x2"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target icon"
+                      ><img
+                        src="../images/detail-stop-program-en.png"
+                        alt="Red Stop button replacing Run on the active program tile."
+                        loading="lazy"
+                        style="--image-width: 84px"
+                    /></span>
+                  </div>
+                  <figcaption>
+                    <span data-ui-key="programStop">Stop</span>
+                  </figcaption>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="2x2"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x2"
+                >
+                  <span class="tile-copy">
+                    Select Stop before editing or testing again. The program
+                    will no longer react to events.
+                  </span>
+                </p>
+              </li>
+            </ol>
+            <div class="tile-grid">
+              <p
+                class="tile-text help-tile result tile-center"
+                data-size="2x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+              >
+                <span class="tile-copy">
+                  Motor → wait → stop, one connected chain.
+                </span>
+              </p>
+
+              <p
+                class="tile-text help-tile tip"
+                data-size="3x2"
+                data-wide-size="4x1"
+                data-tablet-size="4x1"
+              >
+                <span class="tile-copy">
+                  <strong>Remember:</strong> Startup runs once. The program then
+                  stays ready to react to events. Stop all cancels every program
+                  and requests motor stops.
+                </span>
+              </p>
+            </div>
+            <section class="tile-flow info-section">
+              <div class="tile-grid">
+                <article
+                  class="help-tile tile-text info-tile"
+                  data-size="4x2"
+                  data-tablet-size="6x1"
+                  data-wide-size="3x2"
+                  data-graphic="settings"
+                >
+                  <h3 class="info-title">Edit again or see the whole editor</h3>
+                  <div class="info-body">
+                    <p class="info-copy">
+                      Stop the program before selecting its gear.
+                    </p>
+                    <p class="info-copy">
+                      Keep the chain at the top level, outside an event. Value
+                      sockets contain number blocks.
+                    </p>
+                  </div>
+                </article>
+                <article
+                  id="draft-test"
+                  class="help-tile tile-text info-tile"
+                  data-size="4x4"
+                  data-tablet-size="6x1"
+                  data-wide-size="4x2"
+                  data-graphic="program"
+                >
+                  <h3 class="info-title">Test before saving</h3>
+                  <div class="info-body">
+                    Run test starts your draft without saving it and operates
+                    real hardware. Stop test unlocks editing. Closing the editor
+                    cancels its test. Save keeps your changes. For keyboard
+                    events, focus the test area inside the editor.
+                  </div>
+                </article>
+                <article
+                  id="tile-layout"
+                  class="help-tile tile-text info-tile"
+                  data-size="4x4"
+                  data-tablet-size="3x2"
+                  data-wide-size="3x2"
+                  data-graphic="program"
+                >
+                  <h3 class="info-title">Move or resize your tile</h3>
+                  <div class="info-body">
+                    <p class="info-copy">
+                      Drag the dotted handle to move the tile. The bottom-right
+                      handle chooses 1 by 1 or 2 by 2. The program keeps running.
+                    </p>
+                    <p class="info-copy">
+                      Hover or focus a hub or error icon to see its details.
+                    </p>
+                  </div>
+                </article>
+              </div>
+
+              <figure class="tile-flow context-figure">
+                <div
+                  class="image-frame help-tile"
+                  data-size="1x1"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <span class="crop-target icon"
+                    ><img
+                      src="../images/detail-program-gear-en.png"
+                      alt="Gear button for opening My mission's program editor."
+                      loading="lazy"
+                      style="--image-width: 50px"
+                  /></span>
+                </div>
+                <figcaption class="tile-caption">
+                  <div class="tile-grid"></div>
+                </figcaption>
+              </figure>
+              <figure class="tile-flow context-figure">
+                <div
+                  class="image-frame help-tile"
+                  data-size="4x4"
+                  data-wide-size="4x4"
+                  data-tablet-size="4x4"
+                >
+                  <img
+                    src="../images/program-en.png"
+                    width="1280"
+                    height="960"
+                    alt="Complete English Blockly editor with the train startup chain."
+                    loading="lazy"
+                  />
+                </div>
+                <figcaption class="tile-caption">
+                  <div class="tile-grid"></div>
+                </figcaption>
+              </figure>
+            </section>
+          </section>
+          <section id="sensor" class="tile-flow">
+            <div class="tile-grid">
+              <h2
+                class="tile-title help-tile tile-center"
+                data-size="4x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+              >
+                Example 2: use a distance sensor
+              </h2>
+              <p
+                class="tile-text help-tile notice"
+                data-size="3x2"
+                data-wide-size="4x1"
+                data-tablet-size="4x1"
+              >
+                <span class="tile-copy">
+                  <strong>Optional extra:</strong> The 88007 color &amp;
+                  distance sensor and its extra compatible hub are not included
+                  in 60197. Keep the train stationary: this is not collision
+                  protection.
+                </span>
+              </p>
+            </div>
+            <ol class="actions" role="list">
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >1</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Choose the sensor target
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="3x1"
+                  data-wide-size="2x1"
+                  data-tablet-size="2x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-sensor-target-en.png"
+                        alt="Sensor add-on C target dropdown inside the distance event."
+                        loading="lazy"
+                        style="--image-width: 159px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    In a When distance event from Events, select the sensor's
+                    hub and port.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >2</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Set the threshold
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile icon-tile"
+                  data-size="1x1"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-sensor-threshold-en.png"
+                        alt="Threshold-number field set to 10 in the distance event."
+                        loading="lazy"
+                        style="--image-width: 40px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  <span class="tile-copy">
+                    Set the comparison to less than (&lt;) 10 cm.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >3</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Keep one action at a time
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="3x1"
+                  data-wide-size="2x1"
+                  data-tablet-size="2x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-event-mode-en.png"
+                        alt="Repeated-events dropdown set to Ignore while running."
+                        loading="lazy"
+                        style="--image-width: 173px"
+                    /></span>
+                  </div>
+                  <figcaption>
+                    <span data-ui-key="programIgnore"
+                      >Ignore while running</span
+                    >
+                  </figcaption>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    Keep this repeated-events option for your first experiment.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >4</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Put Stop motor inside
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="4x2"
+                  data-wide-size="3x1"
+                  data-tablet-size="3x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-sensor-stop-en.png"
+                        alt="Stop motor block inside the event, targeting the train's 60197 A."
+                        loading="lazy"
+                        style="--image-width: 242px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    Add Stop motor inside the event, targeting the train motor.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >5</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Save the program
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="2x1"
+                  data-wide-size="2x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target icon"
+                      ><img
+                        src="../images/detail-editor-save-en.png"
+                        alt="Save button for the new sensor-event workspace."
+                        loading="lazy"
+                        style="--image-width: 93px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center tile-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy"> Select Save in the editor. </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >6</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Test the sensor
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile icon-tile"
+                  data-size="2x2"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target icon"
+                      ><img
+                        src="../images/detail-run-en.png"
+                        alt="Green Run button for starting the sensor-event program."
+                        loading="lazy"
+                        style="--image-width: 84px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="2x2"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  <span class="tile-copy">
+                    Select Run. Move an object from beyond 10 cm to nearer than
+                    10 cm.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >7</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Stop the program
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile icon-tile"
+                  data-size="2x2"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target icon"
+                      ><img
+                        src="../images/detail-stop-program-en.png"
+                        alt="Red Stop button for ending the sensor-event program."
+                        loading="lazy"
+                        style="--image-width: 84px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center tile-center"
+                  data-size="2x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  <span class="tile-copy"> Select Stop when finished. </span>
+                </p>
+              </li>
+            </ol>
+            <section class="tile-flow info-section">
+              <div class="tile-grid info-group">
+                <article
+                  class="help-tile tile-text info-tile tile-part"
+                  data-size="4x4"
+                  data-tablet-size="6x2"
+                  data-wide-size="4x4"
+                  data-graphic="program"
+                >
+                  <h3 class="info-title">Sensor setup and repeated events</h3>
+                  <div class="info-body">
+                    <p class="info-copy">
+                      Whole event: the motor action sits inside the condition.
+                    </p>
+                    <p class="info-copy">
+                      Our example uses an extra Technic hub with a color &amp;
+                      distance sensor on C. Check a Distance tile's readings
+                      before programming. This sensor reports centimeters; do
+                      not assume other devices use the same units. The event
+                      triggers on a false-to-true change, not continuously while
+                      an object stays near. Move it away before retrying.
+                      Missing/stale readings can produce a timeout. While an
+                      action is running,
+                    </p>
+                  </div>
+                </article>
+                <article
+                  class="help-tile tile-text info-tile tile-part"
+                  data-size="4x2"
+                  data-tablet-size="6x1"
+                  data-wide-size="3x2"
+                  data-graphic="program"
+                >
+                  <h3 class="info-title" data-repeated-title="">
+                    Sensor setup and repeated events (2)
+                  </h3>
+                  <div class="info-body">
+                    Ignore while running skips another trigger; Queue waits; Run
+                    in parallel starts another action; Restart handler cancels
+                    the previous action first. Start with Ignore while running.
+                  </div>
+                </article>
+              </div>
+
+              <figure class="tile-flow context-figure">
+                <div
+                  class="image-frame help-tile"
+                  data-size="4x2"
+                  data-wide-size="4x2"
+                  data-tablet-size="4x2"
+                >
+                  <img
+                    src="../images/detail-sensor-event-en.png"
+                    alt="Completed distance-event block with the sensor condition and train motor stop."
+                    loading="lazy"
+                    style="--image-width: 415px"
+                  />
+                </div>
+                <figcaption class="tile-caption">
+                  <div class="tile-grid"></div>
+                </figcaption>
+              </figure>
+              <div class="tile-grid"></div>
+            </section>
+          </section>
+          <section id="multi" class="tile-flow">
+            <div class="tile-grid">
+              <h2
+                class="tile-title help-tile tile-center"
+                data-size="4x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+              >
+                Example 3: control two hub lights
+              </h2>
+              <p
+                class="tile-text help-tile"
+                data-size="4x1"
+                data-wide-size="4x1"
+                data-tablet-size="4x1"
+              >
+                <span class="tile-copy">
+                  42100 has two hubs and seven motors; 42146 has two Technic
+                  hubs and six large angular motors. Use only their hub lights
+                  here.
+                </span>
+              </p>
+            </div>
+            <ol class="actions" role="list">
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >1</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Target the first hub
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="3x1"
+                  data-wide-size="2x1"
+                  data-tablet-size="2x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-first-hub-en.png"
+                        alt="Hub LED target field selecting the named 42100 Tracks hub."
+                        loading="lazy"
+                        style="--image-width: 169px"
+                    /></span>
+                  </div>
+                  <figcaption>
+                    <span data-ui-key="programLed">Hub LED</span>
+                  </figcaption>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    In a Hub LED block from Lights, select your first named hub.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >2</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Pick its signal color
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile icon-tile"
+                  data-size="2x1"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-first-color-en.png"
+                        alt="Green option selected in the first Hub LED block's color field."
+                        loading="lazy"
+                        style="--image-width: 79px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center tile-center"
+                  data-size="2x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  <span class="tile-copy">
+                    Set this block's color to Green.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >3</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Target the second hub
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="3x1"
+                  data-wide-size="2x1"
+                  data-tablet-size="2x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-second-hub-en.png"
+                        alt="Second Hub LED target field selecting the named 42100 Arm hub."
+                        loading="lazy"
+                        style="--image-width: 152px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy">
+                    Snap a second Hub LED block below it, targeting the other
+                    hub.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >4</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Pick its different color
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile icon-tile"
+                  data-size="2x1"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target"
+                      ><img
+                        src="../images/detail-second-color-en.png"
+                        alt="Blue option selected in the second Hub LED block's color field."
+                        loading="lazy"
+                        style="--image-width: 68px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center tile-center"
+                  data-size="2x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  <span class="tile-copy">
+                    Set the second block's color to Blue.
+                  </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >5</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Save the signal
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile"
+                  data-size="2x1"
+                  data-wide-size="2x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target icon"
+                      ><img
+                        src="../images/detail-editor-save-en.png"
+                        alt="Save button for the two-hub light workspace."
+                        loading="lazy"
+                        style="--image-width: 93px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center tile-center"
+                  data-size="4x1"
+                  data-wide-size="4x1"
+                  data-tablet-size="3x1"
+                >
+                  <span class="tile-copy"> Select Save in the editor. </span>
+                </p>
+              </li>
+              <li class="tile-grid help-step">
+                <span
+                  class="step-number help-tile"
+                  aria-hidden="true"
+                  data-size="1x1"
+                  data-tablet-size="1x1"
+                  data-wide-size="1x1"
+                  >6</span
+                >
+                <h3
+                  class="tile-title help-tile tile-center"
+                  data-size="3x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  Send the signal
+                </h3>
+                <figure
+                  class="action-figure tile-image help-tile icon-tile"
+                  data-size="2x2"
+                  data-wide-size="1x1"
+                  data-tablet-size="1x1"
+                >
+                  <div class="image-frame">
+                    <span class="crop-target icon"
+                      ><img
+                        src="../images/detail-run-en.png"
+                        alt="Run button for the saved two-hub light program."
+                        loading="lazy"
+                        style="--image-width: 84px"
+                    /></span>
+                  </div>
+                </figure>
+                <p
+                  class="tile-text help-tile wide-center"
+                  data-size="2x1"
+                  data-wide-size="3x1"
+                  data-tablet-size="2x1"
+                >
+                  <span class="tile-copy">
+                    Select Run. Expect two different hub-light colors.
+                  </span>
+                </p>
+              </li>
+            </ol>
+            <div class="tile-grid">
+              <p
+                class="tile-text help-tile tip"
+                data-size="3x2"
+                data-wide-size="6x1"
+                data-tablet-size="6x1"
+              >
+                <span class="tile-copy">
+                  <strong>No lifting mission:</strong> These light commands do
+                  not reproduce CONTROL+ calibration. Do not move booms, winches
+                  or buckets. Program Stop and Stop all do not automatically
+                  switch lights off.
+                </span>
+              </p>
+            </div>
+            <section class="tile-flow info-section">
+              <div class="tile-grid info-group">
+                <article
+                  class="help-tile tile-text info-tile tile-part"
+                  data-size="4x4"
+                  data-tablet-size="6x2"
+                  data-wide-size="4x4"
+                  data-graphic="settings"
+                >
+                  <h3 class="info-title">
+                    Targets, stopping and set references
+                  </h3>
+                  <div class="info-body">
+                    <p class="info-copy">
+                      Two named targets, one connected light-only chain.
+                    </p>
+                    <p class="info-copy">
+                      Name both connected hubs through their configuration
+                      menus. Our 42100 names are Tracks and Arm; motor ports are
+                      illustrative. The same light-only idea can be tried with
+                      supported 42146 hubs. Targets include both a hub and a
+                      port. Offline references remain visible, but reconnect
+                      compatible devices before running.
+                    </p>
+                  </div>
+                </article>
+                <article
+                  class="help-tile tile-text info-tile tile-part"
+                  data-size="4x4"
+                  data-tablet-size="6x2"
+                  data-wide-size="4x4"
+                  data-graphic="settings"
+                >
+                  <h3 class="info-title" data-repeated-title="">
+                    Targets, stopping and set references (2)
+                  </h3>
+                  <div class="info-body">
+                    The latest motor command wins when tiles/programs share a
+                    motor. A motor Stop tile does not disarm a separate event.
+                    Stop the program or use Stop all to prevent later commands.
+                    Reconnection, reload and opening a project do not restart
+                    programs automatically. Hiding the app cancels programs and
+                    requests motor stops; a lost connection can prevent
+                    delivery. Sources:
+                    <a href="https://brickset.com/sets/60197-1">60197</a>,
+                    <a href="https://brickset.com/article/46030">42100 review</a
+                    >,
+                    <a href="https://brickset.com/article/98100">42146 review</a
+                    >.
+                  </div>
+                </article>
+              </div>
+
+              <figure class="tile-flow context-figure">
+                <div
+                  class="image-frame help-tile"
+                  data-size="4x2"
+                  data-wide-size="4x2"
+                  data-tablet-size="4x1"
+                >
+                  <img
+                    src="../images/detail-two-hubs-en.png"
+                    alt="Completed two-hub chain: Tracks light green, then Arm light blue."
+                    loading="lazy"
+                    style="--image-width: 373px"
+                  />
+                </div>
+                <figcaption class="tile-caption">
+                  <div class="tile-grid"></div>
+                </figcaption>
+              </figure>
+              <div class="tile-grid"></div>
+            </section>
+          </section>
+          <nav class="pager tile-flow" aria-label="Topic navigation">
+            <div class="tile-grid">
+              <a
+                href="../board/"
+                class="help-tile"
+                data-size="2x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+                data-part="2"
+                ><span class="tile-copy"
+                  ><span class="part-number">2. </span>← Build your board</span
+                ></a
+              >
+              <a
+                class="button help-tile"
+                href="../projects/"
+                data-size="2x1"
+                data-wide-size="2x1"
+                data-tablet-size="2x1"
+                data-part="4"
+                ><span class="tile-copy"
+                  ><span class="part-number">4. </span>Next: save and share
+                  →</span
+                ></a
+              >
+            </div>
+          </nav>
+        </main>
+        <footer>
+          <div class="tile-grid">
+            <a
+              href="../../"
+              class="help-tile"
+              data-size="2x1"
+              data-wide-size="2x1"
+              data-tablet-size="2x1"
+              >Open the app</a
+            >
+            <a
+              href="../../about/"
+              class="help-tile"
+              data-size="2x1"
+              data-wide-size="2x1"
+              data-tablet-size="2x1"
+              >About &amp; contribute</a
+            >
+          </div>
+          <div class="brand-disclaimer tile-flow">
+            <div class="tile-grid">
+              <p
+                class="tile-text help-tile"
+                data-size="4x2"
+                data-wide-size="6x1"
+                data-tablet-size="6x1"
+              >
+                <span class="tile-copy">
+                  LEGO is a trademark of the LEGO Group. LEGO-related
+                  intellectual property belongs to its respective owners. Web
+                  Control Plus is an independent project. It is not affiliated
+                  with, sponsored by, authorized or endorsed by the LEGO Group.
+                </span>
+              </p>
+            </div>
+          </div>
+        </footer>
+      </div>
+    </div>
+  </body>
+</html>

@@ -5,6 +5,7 @@ import { button, click, loadSource, mount } from './helpers/controls.ts';
 
 const FullscreenButton = loadSource('components/FullscreenButton').default;
 const Header = loadSource('components/Header').default;
+const { I18nProvider } = loadSource('i18n');
 const render = () => React.createElement(FullscreenButton);
 
 test('fullscreen targets the whole document and follows browser exits', async (t) => {
@@ -71,4 +72,28 @@ test('a rejected fullscreen request leaves the action available and reports an e
     'false'
   );
   assert.match(view.api.toastMessages[0].text, /Fullscreen denied/);
+});
+
+test('French fullscreen errors hide external diagnostics', async (t) => {
+  const view = await mount(t, {
+    render: () => React.createElement(I18nProvider, null, render()),
+    configureWindow(window) {
+      window.localStorage.setItem('web-control-plus:language', 'fr');
+      const { document: page } = window;
+      Object.defineProperties(page, {
+        fullscreenEnabled: { value: true },
+        exitFullscreen: { value: async () => {} },
+      });
+      Object.defineProperty(page.documentElement, 'requestFullscreen', {
+        value: async () => {
+          throw new Error('Fullscreen denied');
+        },
+      });
+    },
+  });
+  await click(button('Passer en plein écran'));
+  assert.equal(
+    view.api.toastMessages[0].text,
+    'Impossible de passer en plein écran.'
+  );
 });

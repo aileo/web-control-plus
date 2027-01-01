@@ -23,6 +23,8 @@ import ControlError from '../../../features/controls/shared/Error';
 import controlUI from '../../../features/controls/ui';
 import type { Control as ControlRecord } from '../../../core/types';
 import type { StartGesture } from '../../types';
+import { useI18n } from '../../../i18n';
+import { useErrorMessage } from '../../../utils/error-message';
 
 // Render one control tile with status, settings, and device actions.
 function Control({
@@ -35,15 +37,17 @@ function Control({
   const { device, available, reason, subscription } = useControlStatus(
     control.id
   );
+  const { t } = useI18n();
+  const formatError = useErrorMessage();
   const hub = useHub(control.uuid);
   const openModal = useOpenModal();
   const retry = useRetryControls();
   // Open the settings dialog for this control.
   const openConfig = () => openModal('controlConfig', { id: control.id });
-  const { label, icon: Icon } = getDeviceType(device?.type.text);
+  const { labelKey, icon: Icon } = getDeviceType(device?.type.text);
+  const label = t(labelKey);
   const waiting =
     controlTypes[control.type].mode && subscription?.state !== 'ready';
-  const modeLabels = { speed: 'Speed', servo: 'Servo', step: 'Step' };
   let content: React.ReactNode = null;
   if (available && device)
     content = (
@@ -65,7 +69,7 @@ function Control({
         role="status"
         sx={{ alignSelf: 'center', textAlign: 'center' }}
       >
-        {reason}
+        {reason && formatError(reason)}
       </Typography>
     );
   } else if (waiting) {
@@ -75,12 +79,12 @@ function Control({
           <>
             <ControlError error={subscription.error} />
             <Button color="inherit" size="small" onClick={retry}>
-              Retry sensor
+              {t('retrySensor')}
             </Button>
           </>
         ) : (
           <Typography variant="caption" role="status">
-            Connecting sensor
+            {t('connectingSensor')}
           </Typography>
         )}
       </Box>
@@ -104,11 +108,11 @@ function Control({
       <Box
         sx={{ display: 'flex', alignItems: 'center', minWidth: 0, px: 0.25 }}
       >
-        <Tooltip disableInteractive title="Drag to move">
+        <Tooltip disableInteractive title={t('dragToMove')}>
           <Box
             component="span"
             role="img"
-            aria-label={`Move ${control.title}`}
+            aria-label={t('moveNamed', { name: control.title })}
             onPointerDown={(event) => onGesture?.(event, control, 'move')}
             sx={{
               display: 'inline-flex',
@@ -130,10 +134,10 @@ function Control({
             {control.title}
           </Typography>
         </Tooltip>
-        <Tooltip title="Control settings">
+        <Tooltip title={t('controlSettings')}>
           <IconButton
             size="small"
-            aria-label={`Configure ${control.title}`}
+            aria-label={t('configureNamed', { name: control.title })}
             onClick={openConfig}
           >
             <Settings fontSize="small" />
@@ -163,7 +167,7 @@ function Control({
             variant="caption"
             sx={{ fontSize: 10, mr: 0.5 }}
           >
-            {modeLabels[control.options.mode]}
+            {t(control.options.mode)}
           </Typography>
         )}
         <Icon sx={{ fontSize: 12, mr: 0.5, flexShrink: 0 }} />
@@ -179,11 +183,11 @@ function Control({
             {control.port} - {hub?.name || control.uuid}
           </Typography>
         </Tooltip>
-        <Tooltip disableInteractive title="Drag to resize">
+        <Tooltip disableInteractive title={t('dragToResize')}>
           <Box
             component="span"
             role="img"
-            aria-label={`Resize ${control.title}`}
+            aria-label={t('resizeNamed', { name: control.title })}
             onPointerDown={(event) => onGesture?.(event, control, 'resize')}
             sx={{
               display: 'inline-flex',
