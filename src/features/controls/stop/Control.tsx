@@ -5,6 +5,7 @@ import { useHub, useMotorControl } from '../../../core/hooks';
 import { legoColors } from '../../../theme/lego';
 import Error from '../shared/Error';
 import type { ControlOf } from '../../../core/types';
+import { useI18n } from '../../../i18n';
 
 const raisedShadow = [
   `0 0 0 2px ${legoColors.dark}`,
@@ -86,10 +87,11 @@ export function StopFace({
 
 // Render the stop control and its motor action.
 function Stop({ control }: { control: ControlOf<'stop'> }) {
+  const { t } = useI18n();
   const { command, error, available } = useMotorControl(control.id);
   const hub = useHub(control.uuid);
   const hubName = hub?.name || control.uuid;
-  const label = `Stop motor on ${hubName}, port ${control.port}`;
+  const label = t('stopMotorPort', { hub: hubName, port: control.port });
 
   return (
     <Box

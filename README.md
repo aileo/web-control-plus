@@ -80,13 +80,35 @@ Use the **gear** to rename a tile, change its behavior, or remove it.
 To use a different physical device, remove the tile and create a new one
 from that device's hub menu.
 
-**More help**, or **Help** in the footer, opens a larger illustrated guide to control options, action
-keys, and connection behavior, using the same numbered steps as the help tile.
-Its Close button leaves the instruction tile and visibility preference unchanged.
-Dismissal and **Do not show again** are available on the instruction tile only.
+**More help**, or **Help** in the footer, opens an illustrated English or French
+guide in a new tab. Start at `/help/` or `/help/fr/`, then explore topics for
+building a board, Blockly program tiles, saving/sharing, and parent tips.
+Each step uses separate number, title, image and text tiles on a responsive board:
+four columns on phones, six on tablets and eight on desktop screens.
+The tiles and background share the same grid. Screenshots stay inline without
+image-opening links. The CSS-only layout uses proportional cells, not real-world
+LEGO size. Repeating SVG studs and light-grey baseplates echo the live board.
+White image tiles, blue titles, yellow links and red warnings identify content
+at a glance. Flat raised tiles use consistent padding and compact shapes.
+Instructions stay together, with short titles/prompts centered and longer
+explanations left-aligned.
+Wording is direct and simple for readers around eight, without childish slogans.
+Blockly images show the program growing
+block by block. The five chapters are numbered consistently in both languages.
+Deeper explanations are always visible, with titles and text on the same tile;
+long references use additional readable tiles. Every help page includes
+a localized LEGO trademark/IP and independent-project disclaimer in its footer.
+The screenshots use development-only emulated hardware in the real app:
+Powered Up trains, a two-track vehicle and named multi-hub examples.
+Set references distinguish example wiring, optional sensors and unsupported
+hardware; they do not certify complete model compatibility.
+**About** explains the project and how to contribute.
+Dismissal and **Do not show again** are available on the instruction tile.
+Opening another tab can hide the app, cancel programs and request motor stops;
+always keep a physical way to stop the model.
 
-**Controls, programs, their settings/key bindings, and layout last only until you refresh
-the page.** Only the help visibility preference is remembered.
+Unsaved changes last only until you refresh the page. Save a project to keep
+its boards, controls, programs and settings in this browser.
 
 ## Program tiles
 

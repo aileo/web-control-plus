@@ -31,7 +31,10 @@ import {
   useSetActiveLocalSave,
   usePrograms,
 } from '../../../core/hooks';
-import errorMessage from '../../../utils/error-message';
+import {
+  localizableError,
+  useErrorMessage,
+} from '../../../utils/error-message';
 import {
   listSavedProjects,
   normalizeProjectName,
@@ -75,6 +78,7 @@ type DialogExit = ProjectDialog | 'confirmation';
 
 // Render project save, open, import, and export workflows.
 function ProjectActions() {
+  const errorMessage = useErrorMessage();
   const { t } = useI18n();
   const hubs = useHubs();
   const allControls = useAllControls();
@@ -101,7 +105,8 @@ function ProjectActions() {
   );
   const [projectName, setProjectName] = useState('');
   const [savedProjects, setSavedProjects] = useState<SavedProject[]>([]);
-  const [projectError, setProjectError] = useState('');
+  const [projectError, setProjectError] = useState<unknown>(null);
+  const projectErrorText = projectError ? errorMessage(projectError) : '';
   const [confirmation, setConfirmation] = useState<
     'overwrite' | 'discard' | 'import' | null
   >(null);
@@ -208,7 +213,7 @@ function ProjectActions() {
       setActiveLocalSave(prepared.identity);
       closeAllDialogs();
     } catch (cause) {
-      setProjectError(errorMessage(cause));
+      setProjectError(cause);
     }
   };
 
@@ -227,7 +232,7 @@ function ProjectActions() {
         await importAndSave(prepared);
       }
     } catch (cause) {
-      setProjectError(errorMessage(cause));
+      setProjectError(cause);
     } finally {
       setReadingImport(false);
     }
@@ -236,9 +241,7 @@ function ProjectActions() {
   // Ensure the current project has a hub or hub-linked control to save.
   const requireSaveSource = () => {
     if (!hasSaveSourceRef.current) {
-      throw new Error(
-        'Connect a hub or add a hub-linked control before saving a project.'
-      );
+      throw localizableError('connectBeforeSave');
     }
   };
 
@@ -250,7 +253,7 @@ function ProjectActions() {
     try {
       setSavedProjects(listSavedProjects());
     } catch (cause) {
-      setProjectError(errorMessage(cause));
+      setProjectError(cause);
       setSavedProjects([]);
     }
   };
@@ -289,7 +292,7 @@ function ProjectActions() {
       setProjectName(snapshot.name);
       closeAllDialogs();
     } catch (cause) {
-      setProjectError(errorMessage(cause));
+      setProjectError(cause);
     }
   };
 
@@ -312,32 +315,30 @@ function ProjectActions() {
         writeProject(snapshot, false);
       }
     } catch (cause) {
-      setProjectError(errorMessage(cause));
+      setProjectError(cause);
     }
   };
 
-  let confirmationTitle = 'Discard unsaved changes?';
-  let confirmationAction = 'Discard and open';
-  let confirmationMessage =
-    `Open "${pendingSnapshot?.name}" and discard the current ` +
-    'unsaved project changes.';
+  let confirmationTitle = t('discardUnsavedQuestion');
+  let confirmationAction = t('discardAndOpen');
+  let confirmationMessage = t('openDiscardMessage', {
+    name: pendingSnapshot?.name ?? '',
+  });
   if (confirmation === 'overwrite') {
-    confirmationTitle = 'Overwrite saved project?';
-    confirmationAction = 'Overwrite';
-    const savedName = pendingSnapshot?.name;
-    confirmationMessage = `Replace the saved project "${savedName}"?`;
+    confirmationTitle = t('overwriteProjectQuestion');
+    confirmationAction = t('overwrite');
+    const savedName = pendingSnapshot?.name ?? '';
+    confirmationMessage = t('replaceProjectMessage', { name: savedName });
   } else if (confirmation === 'import' && pendingImport) {
-    confirmationTitle = 'Import and save project?';
-    confirmationAction = 'Import and save';
+    confirmationTitle = t('importAndSaveQuestion');
+    confirmationAction = t('importAndSave');
     const { name: importedName } = pendingImport.prepared.identity;
-    confirmationMessage = `Import and save "${importedName}"?`;
+    confirmationMessage = t('importProjectMessage', { name: importedName });
     if (pendingImport.prepared.replacesSave) {
-      confirmationMessage +=
-        ' This will replace the existing local save with the same name.';
+      confirmationMessage += ` ${t('replaceLocalMessage')}`;
     }
     if (pendingImport.discardsChanges || projectDirty) {
-      confirmationMessage +=
-        ' This will discard the current unsaved project changes.';
+      confirmationMessage += ` ${t('discardCurrentMessage')}`;
     }
   }
 
@@ -424,7 +425,7 @@ function ProjectActions() {
               setProjectError('');
             }}
             error={Boolean(projectError)}
-            helperText={projectError}
+            helperText={projectErrorText}
             fullWidth
             sx={{
               mt: 2,
@@ -471,9 +472,9 @@ function ProjectActions() {
           <DialogContentText sx={{ color: 'text.secondary' }}>
             {t('openProjectDescription')}
           </DialogContentText>
-          {projectError && (
+          {Boolean(projectError) && (
             <DialogContentText role="alert" sx={{ mt: 1, color: 'error.dark' }}>
-              {projectError}
+              {projectErrorText}
             </DialogContentText>
           )}
           <input
@@ -524,13 +525,17 @@ function ProjectActions() {
                         void restoreSavedProject(snapshot, identity);
                       }
                     } catch (cause) {
-                      setProjectError(errorMessage(cause));
+                      setProjectError(cause);
                     }
                   }}
                 >
                   <ListItemText
                     primary={item.name}
-                    secondary={item.error || t('savedInThisBrowser')}
+                    secondary={
+                      item.error
+                        ? errorMessage(item.error)
+                        : t('savedInThisBrowser')
+                    }
                   />
                 </ListItemButton>
               ))}
@@ -572,9 +577,9 @@ function ProjectActions() {
           <DialogContentText sx={{ color: 'text.secondary' }}>
             {confirmationMessage}
           </DialogContentText>
-          {projectError && (
+          {Boolean(projectError) && (
             <DialogContentText role="alert" sx={{ color: 'error.dark' }}>
-              {projectError}
+              {projectErrorText}
             </DialogContentText>
           )}
         </DialogContent>
@@ -604,12 +609,12 @@ function ProjectActions() {
                 try {
                   writeProject(pendingSnapshot, true);
                 } catch (cause) {
-                  setProjectError(errorMessage(cause));
+                  setProjectError(cause);
                 }
               } else if (pendingLocalSave) {
                 void restoreSavedProject(pendingSnapshot, pendingLocalSave);
               } else {
-                setProjectError('Could not identify the saved project.');
+                setProjectError(localizableError('cannotIdentifyProject'));
               }
             }}
           >

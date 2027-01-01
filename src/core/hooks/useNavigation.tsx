@@ -15,7 +15,6 @@ import contextHook from './context-hook';
 type ModalName = keyof ModalContextMap;
 type HubShortcutTarget = { uuid: string; element: HTMLButtonElement };
 type OpenModal = {
-  (name: 'boardHelp', context?: ModalContextMap['boardHelp']): void;
   (name: 'hubConfig', context: ModalContextMap['hubConfig']): void;
   (name: 'controlConfig', context: ModalContextMap['controlConfig']): void;
   (name: 'createControl', context: ModalContextMap['createControl']): void;
@@ -44,15 +43,7 @@ export function NavigationProvider({ children }: PropsWithChildren) {
   const openModal = useCallback(
     (name: ModalName, context?: ModalContextMap[ModalName]): void => {
       setHubMenu(null);
-      if (name === 'boardHelp') {
-        setModal({
-          name,
-          context:
-            context && 'returnFocusId' in context
-              ? { returnFocusId: context.returnFocusId }
-              : undefined,
-        });
-      } else if (name === 'hubConfig') {
+      if (name === 'hubConfig') {
         if (!context || !('uuid' in context))
           throw new Error('Hub configuration requires a hub id');
         setModal({ name, context: { uuid: context.uuid } });

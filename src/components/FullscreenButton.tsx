@@ -3,10 +3,13 @@ import { IconButton, Tooltip } from '@mui/material';
 import Fullscreen from '@mui/icons-material/Fullscreen';
 import FullscreenExit from '@mui/icons-material/FullscreenExit';
 import { usePostMessage } from '../core/hooks/useToast';
+import { useI18n } from '../i18n';
+import logger from '../utils/logger';
 
 // Render a control for entering and exiting browser fullscreen mode.
 export default function FullscreenButton() {
   const postMessage = usePostMessage();
+  const { locale, t } = useI18n();
   const [fullscreen, setFullscreen] = useState(() =>
     Boolean(document.fullscreenElement)
   );
@@ -28,7 +31,7 @@ export default function FullscreenButton() {
     return null;
   }
 
-  const label = fullscreen ? 'Exit fullscreen' : 'Enter fullscreen';
+  const label = t(fullscreen ? 'exitFullscreen' : 'enterFullscreen');
   // Toggle fullscreen and report browser failures through the toast system.
   const toggle = async () => {
     if (pending) return;
@@ -38,11 +41,14 @@ export default function FullscreenButton() {
       if (exiting) await document.exitFullscreen();
       else await document.documentElement.requestFullscreen();
     } catch (error) {
+      logger.error('Fullscreen operation failed', error);
+      const action = exiting ? 'exit' : 'enter';
       postMessage({
         level: 'error',
-        text: `Could not ${exiting ? 'exit' : 'enter'} fullscreen${
-          error instanceof Error && error.message ? `: ${error.message}` : '.'
-        }`,
+        text:
+          locale === 'en' && error instanceof Error && error.message
+            ? `Could not ${action} fullscreen: ${error.message}`
+            : t(exiting ? 'exitFullscreenFailed' : 'enterFullscreenFailed'),
       });
     } finally {
       setPending(false);

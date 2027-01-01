@@ -1,6 +1,7 @@
 import React from 'react';
 import { Checkbox, FormControlLabel, Typography } from '@mui/material';
 import type { ControlConfigProps } from '../shared/types';
+import { useI18n } from '../../../i18n';
 
 // Render the slider-specific settings fields.
 export default function SliderConfig({
@@ -8,10 +9,11 @@ export default function SliderConfig({
   busy,
   setOption,
 }: ControlConfigProps) {
+  const { t } = useI18n();
   return (
     <>
       <FormControlLabel
-        label="Reset to zero on release"
+        label={t('resetOnRelease')}
         control={
           <Checkbox
             checked={options.resetOnRelease === true}
@@ -23,7 +25,7 @@ export default function SliderConfig({
         }
       />
       <FormControlLabel
-        label="Reverse rotation"
+        label={t('reverseRotation')}
         control={
           <Checkbox
             checked={options.reverseRotation === true}
@@ -34,9 +36,7 @@ export default function SliderConfig({
           />
         }
       />
-      <Typography variant="caption">
-        Changes apply to your next input, not the current motor speed.
-      </Typography>
+      <Typography variant="caption">{t('controlChangesNextInput')}</Typography>
     </>
   );
 }

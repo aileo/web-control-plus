@@ -13,5 +13,5 @@
     "skipLibCheck": true,
     "types": ["node", "vite/client", "web-bluetooth"]
   },
-  "include": ["src", "tests", "vite.config.ts"]
+  "include": ["src", "tests", "dev", "vite.config.ts"]
 }

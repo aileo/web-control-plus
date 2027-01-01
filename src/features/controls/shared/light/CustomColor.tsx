@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { Box, Typography } from '@mui/material';
 import tinycolor from 'tinycolor2';
 import usePointerDraft from '../../../../core/hooks/usePointerDraft';
+import { useI18n } from '../../../../i18n';
 
 type ColorPoint = { hue: number; saturation: number };
 const rainbow = [
@@ -88,6 +89,7 @@ function CustomColor({
   disabled: boolean;
   onChange: (color: string) => void;
 }) {
+  const { t } = useI18n();
   const { h, s } = tinycolor(color).toHsl();
   // Gray has no RGB hue; retain the chosen cursor until another color arrives.
   const [cursor, setCursor] = useState<{
@@ -133,7 +135,7 @@ function CustomColor({
     >
       <Box
         role="group"
-        aria-label="Custom light color"
+        aria-label={t('customLightColor')}
         sx={{
           position: 'relative',
           flex: 1,
@@ -166,7 +168,7 @@ function CustomColor({
           min={0}
           max={360}
           step={1}
-          aria-label="Light hue"
+          aria-label={t('lightHue')}
           aria-valuetext={`${Math.round(drag.value.hue)} degrees`}
           value={drag.value.hue}
           disabled={disabled}
@@ -181,7 +183,7 @@ function CustomColor({
           min={0}
           max={100}
           step={1}
-          aria-label="Light saturation"
+          aria-label={t('lightSaturation')}
           aria-valuetext={`${drag.value.saturation}%`}
           value={drag.value.saturation}
           disabled={disabled}

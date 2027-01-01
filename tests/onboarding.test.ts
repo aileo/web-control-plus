@@ -26,6 +26,7 @@ const Grid = loadSource('components/modules/grid/Grid').default;
 const HubList = loadSource('components/modules/hubs/HubList').default;
 const Modal = loadSource('components/Modal').default;
 const Footer = loadSource('components/Footer').default;
+const { I18nProvider } = loadSource('i18n');
 const { HELP_PREFERENCE_KEY } = loadSource('hooks/useHelpPreference');
 const render = () =>
   React.createElement(
@@ -37,65 +38,52 @@ const render = () =>
     React.createElement(Modal)
   );
 
-test('More help explains all control options and keys without actuating devices', async (t) => {
+test('help and about links open separately without changing the board', async (t) => {
   const view = await mount(t, { instructions: true, render });
   const hub = fakeHub();
   await act(() => view.api.addHub());
   await create(view, 'slider', 'A', { options: { increase10Key: 'w' } });
   await create(view, 'power', 'B', { options: { onKey: 'i' } });
   const baseline = hub.devices.LED.rgb.length;
-  await click(button('How to use this board'));
-  const dialog = query(document, '[role="dialog"]');
-  const guide = query(dialog, '[data-board-guide]');
-  assert.ok(
-    [...dialog.querySelectorAll('button')].every(
-      (control) => !/Do not show again|Dismiss tile/.test(visibleText(control))
-    )
-  );
-  assert.equal(dialog.querySelector('input[type="checkbox"]'), null);
-  assert.equal(guide.querySelectorAll(':scope > li').length, 4);
-  const text = visibleText(guide);
-  for (const phrase of [
-    'Reverse rotation',
-    'Stop on release',
-    'Color stability',
-    'Progressive',
-    'Roll and Pitch',
-    'LED lights',
-    'Not set yet',
-    'Increase by 10',
-    'Example, not defaults',
-    'Ctrl',
-    'physical way to stop',
+  for (const [selector, href] of [
+    ['#board-more-help', './help/'],
+    ['#footer-help', './help/'],
+    ['a[href="./about/"]', './about/'],
   ]) {
-    assert.ok(text.includes(phrase), phrase);
+    const link = query(document, selector);
+    assert.equal(link.getAttribute('href'), href);
+    assert.equal(link.getAttribute('target'), '_blank');
+    assert.match(link.getAttribute('rel') ?? '', /noopener/);
   }
-  assert.equal(
-    guide.querySelectorAll('button,input,select,[tabindex]').length,
-    0
-  );
-  await key(document.body, 'keydown', 'w');
-  await key(document.body, 'keyup', 'w');
-  await key(document.body, 'keydown', 'i');
-  await key(document.body, 'keyup', 'i');
   assert.equal(hub.devices.A.speeds.length, 0);
   assert.equal(hub.devices.B.writes.length, 0);
   assert.equal(hub.devices.LED.rgb.length, baseline);
-  await click(button('Close', dialog));
-  await act(
-    () =>
-      new Promise((resolve) => {
-        setTimeout(resolve, 350);
-      })
-  );
-  assert.equal(document.querySelector('[role="dialog"]'), null);
-  assert.equal(document.activeElement, button('How to use this board'));
   assert.equal(view.api.instructions, true);
   assert.ok(document.querySelector('[data-board-instructions]'));
   assert.equal(window.localStorage.getItem(HELP_PREFERENCE_KEY), null);
-  await key(document.body, 'keydown', 'i');
-  await key(document.body, 'keyup', 'i');
-  assert.equal(hub.devices.B.writes.length, 1);
+});
+
+test('help links follow the selected French language', async (t) => {
+  await mount(t, {
+    instructions: true,
+    configureWindow: (window) =>
+      window.localStorage.setItem('web-control-plus:language', 'fr'),
+    render: () => React.createElement(I18nProvider, null, render()),
+  });
+  assert.equal(
+    query(document, '#board-more-help').getAttribute('href'),
+    './help/fr/'
+  );
+  assert.equal(
+    query(document, '#footer-help').getAttribute('href'),
+    './help/fr/'
+  );
+  assert.ok(document.querySelector('a[href="./about/fr/"]'));
+  assert.equal(query(document, '#footer-help').textContent, 'Aide');
+  assert.match(
+    query(document, '#footer-help').getAttribute('aria-label') ?? '',
+    /nouvel onglet/
+  );
 });
 
 test('onboarding groups Connect and the latest online hub shortcut with their steps', async (t) => {
@@ -180,22 +168,13 @@ test('onboarding groups Connect and the latest online hub shortcut with their st
   assert.equal(unnamed.devices.A.speeds.length, 0);
 });
 
-test('footer Help stays available after dismissal and returns focus to its own opener', async (t) => {
+test('footer Help stays available after dismissing the instruction tile', async (t) => {
   const view = await mount(t, { instructions: true, render });
   await click(button('Dismiss tile'));
   assert.equal(document.querySelector('[data-board-instructions]'), null);
-  const help = button('Help');
-  await act(() => help.focus());
-  await click(help);
-  assert.ok(query(document, '[role="dialog"] [data-board-guide]'));
-  await click(button('Close', query(document, '[role="dialog"]')));
-  await act(
-    () =>
-      new Promise((resolve) => {
-        setTimeout(resolve, 350);
-      })
-  );
-  assert.equal(document.activeElement, help);
+  const help = query(document, '#footer-help');
+  assert.equal(help.getAttribute('href'), './help/');
+  assert.equal(help.getAttribute('target'), '_blank');
   assert.equal(view.api.instructions, false);
   assert.equal(document.querySelector('[data-board-instructions]'), null);
 });

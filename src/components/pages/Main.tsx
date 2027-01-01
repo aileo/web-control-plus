@@ -33,7 +33,7 @@ import {
   useUpdateBoardSettings,
   usePrograms,
 } from '../../core/hooks';
-import errorMessage from '../../utils/error-message';
+import { useErrorMessage } from '../../utils/error-message';
 import Grid from '../modules/board/Grid';
 import { useI18n } from '../../i18n';
 
@@ -44,6 +44,7 @@ const colorOptions = [
 
 // Render the main board workspace and its project controls.
 function Main() {
+  const errorMessage = useErrorMessage();
   const { t } = useI18n();
   const boards = useBoards();
   const selected = useSelectedBoardId();
@@ -58,7 +59,7 @@ function Main() {
   const [name, setName] = useState('');
   const [color, setColor] = useState<BoardColor | undefined>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   const selectedTab = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -86,7 +87,7 @@ function Main() {
         : null;
       setDialog(null);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(cause);
     } finally {
       setBusy(false);
     }
@@ -110,7 +111,7 @@ function Main() {
       updateSettings(selected, name, color);
       setDialog(null);
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(cause);
     }
   };
   return (
@@ -280,7 +281,8 @@ function Main() {
         <DialogContent>
           {dialog === 'remove' ? (
             <DialogContentText>
-              {t('removeBoardDescription', { board: board.name })} {error}
+              {t('removeBoardDescription', { board: board.name })}{' '}
+              {error ? errorMessage(error) : ''}
             </DialogContentText>
           ) : (
             <>
@@ -296,7 +298,7 @@ function Main() {
                 value={name}
                 onChange={(event) => setName(event.target.value)}
                 error={Boolean(error)}
-                helperText={error}
+                helperText={error ? errorMessage(error) : ''}
                 fullWidth
                 margin="dense"
               />
@@ -313,7 +315,16 @@ function Main() {
                     {colorOptions.map((key) => {
                       const swatch = key ? boardTabColors[key] : undefined;
                       const label = key
-                        ? BOARD_COLORS[key].label
+                        ? t(
+                            (
+                              {
+                                red: 'programRed',
+                                blue: 'programBlue',
+                                green: 'programGreen',
+                                purple: 'programPurple',
+                              } as const
+                            )[key]
+                          )
                         : t('default');
                       return (
                         <Button

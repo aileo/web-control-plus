@@ -10,6 +10,7 @@ import {
 import { getDeviceType } from '../../../utils/device-types';
 import { useDevice, useOpenModal } from '../../../core/hooks';
 import { getControlTypes } from '../../../core/controls';
+import { useI18n } from '../../../i18n';
 
 // Render a device entry with its available control actions.
 function Device({
@@ -23,14 +24,16 @@ function Device({
 }) {
   const device = useDevice(uuid, port);
   const openModal = useOpenModal();
+  const { t } = useI18n();
   if (!device || typeof port !== 'string' || !port.trim()) return null;
   const { connected, type } = device;
-  const { label, icon: Icon } = getDeviceType(type.text);
-  const name = !connected && type.text === 'UNKNOWN' ? 'Empty port' : label;
-  const status = connected ? 'Connected' : 'Disconnected';
-  const shortPort = /^[A-Z]$|^\d+$/.test(port) ? `Port ${port}` : 'Built-in';
+  const { labelKey, icon: Icon } = getDeviceType(type.text);
+  const name =
+    !connected && type.text === 'UNKNOWN' ? t('emptyPort') : t(labelKey);
+  const status = t(connected ? 'connected' : 'disconnected');
+  const shortPort = /^[A-Z]$|^\d+$/.test(port) ? `Port ${port}` : t('builtIn');
   const actionable = connected && getControlTypes(device).length > 0;
-  const tooltip = `${port} - ${type.text} - ${status}`;
+  const tooltip = `${port} - ${name} - ${status}`;
   const content = (
     <>
       <ListItemIcon sx={{ minWidth: 32, mt: 0.5 }}>
@@ -55,7 +58,7 @@ function Device({
       slotProps={{
         tooltip: { sx: { maxWidth: 240, overflowWrap: 'anywhere' } },
       }}
-      title={actionable ? `${tooltip} - Create control` : tooltip}
+      title={actionable ? `${tooltip} - ${t('createControl')}` : tooltip}
       describeChild
     >
       <ListItem
@@ -72,7 +75,7 @@ function Device({
           <ListItemButton
             component="button"
             type="button"
-            aria-label={`Create control for ${port}: ${name}`}
+            aria-label={t('createControlFor', { port, name })}
             onClick={() =>
               onCreate
                 ? onCreate(port)

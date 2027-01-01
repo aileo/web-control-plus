@@ -1,14 +1,15 @@
 import React from 'react';
 import { AppBar, Toolbar, Stack, Link, Button } from '@mui/material';
 import StopCircle from '@mui/icons-material/StopCircle';
-import { useOpenModal, usePostMessage, useStopAll } from '../core/hooks';
-import errorMessage from '../utils/error-message';
+import { usePostMessage, useStopAll } from '../core/hooks';
+import { useErrorMessage } from '../utils/error-message';
 import { LocaleSelector, useI18n } from '../i18n';
+import { guideUrl } from '../i18n-core';
 
 // Render the footer links, help action, and stop-all control.
 function Footer() {
-  const { t } = useI18n();
-  const openModal = useOpenModal();
+  const errorMessage = useErrorMessage();
+  const { t, locale } = useI18n();
   const stop = useStopAll();
   const postMessage = usePostMessage();
   return (
@@ -54,23 +55,25 @@ function Footer() {
           >
             {t('issues')}
           </Link>
-          <Button
-            type="button"
+          <Link
             id="footer-help"
             color="inherit"
-            onClick={() =>
-              openModal('boardHelp', { returnFocusId: 'footer-help' })
-            }
-            sx={{
-              font: 'inherit',
-              p: 0,
-              minWidth: 0,
-              textDecoration: 'underline',
-              textTransform: 'none',
-            }}
+            href={guideUrl('help', locale)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${t('help')} (${t('opensNewTab')})`}
           >
             {t('help')}
-          </Button>
+          </Link>
+          <Link
+            color="inherit"
+            href={guideUrl('about', locale)}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`${t('about')} (${t('opensNewTab')})`}
+          >
+            {t('about')}
+          </Link>
           <Button
             variant="contained"
             color="error"

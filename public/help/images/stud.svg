@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80">
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".35"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity=".08"/>
+      <stop offset="1" stop-color="#343a40" stop-opacity=".16"/>
+    </linearGradient>
+    <filter id="depth" x="-30%" y="-30%" width="160%" height="160%">
+      <feDropShadow dx="2" dy="2" stdDeviation="2" flood-color="#343a40" flood-opacity=".35"/>
+    </filter>
+  </defs>
+  <circle id="stud" cx="40" cy="40" r="24.5" fill="url(#face)" stroke="#343a40" stroke-opacity=".4" stroke-width="1" filter="url(#depth)"/>
+  <path d="M 18 47 A 23 23 0 0 1 47 18" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="2"/>
+  <path d="M 33 62 A 23 23 0 0 0 62 33" fill="none" stroke="#343a40" stroke-opacity=".25" stroke-width="2"/>
+  <text x="40" y="44" text-anchor="middle" fill="#fff" fill-opacity=".6" font-family="system-ui,sans-serif" font-size="12" font-style="italic" font-weight="700">WCP</text>
+</svg>

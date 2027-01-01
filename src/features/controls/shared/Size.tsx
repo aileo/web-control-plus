@@ -2,6 +2,7 @@ import React from 'react';
 import { Box } from '@mui/material';
 import { studSx, tileSx } from '../../../theme/lego';
 import type { Size as TileSize } from '../../../core/types';
+import { useI18n } from '../../../i18n';
 
 // Render a control size preview inside a selection tile.
 export function SizePreview({
@@ -36,9 +37,11 @@ export function SizePreview({
 
 // Render a visual representation of a control tile's dimensions.
 function Size({ w, h }: TileSize) {
+  const { t } = useI18n();
   return (
     <>
-      {w} {w === 1 ? 'column' : 'columns'} x {h} {h === 1 ? 'row' : 'rows'}
+      {w} {t(w === 1 ? 'columnOne' : 'columnMany')} x {h}{' '}
+      {t(h === 1 ? 'rowOne' : 'rowMany')}
     </>
   );
 }

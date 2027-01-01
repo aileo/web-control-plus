@@ -11,20 +11,28 @@ import {
   DialogContent,
   DialogTitle,
   IconButton,
+  Paper,
   Stack,
   TextField,
   Typography,
+  Tooltip,
 } from '@mui/material';
 import PlayArrow from '@mui/icons-material/PlayArrow';
 import Stop from '@mui/icons-material/Stop';
 import Settings from '@mui/icons-material/Settings';
 import LinkOff from '@mui/icons-material/LinkOff';
+import DragIndicator from '@mui/icons-material/DragIndicator';
+import OpenInFull from '@mui/icons-material/OpenInFull';
+import ErrorOutline from '@mui/icons-material/ErrorOutlineOutlined';
+import { tileSx } from '../../../theme/lego';
+import type { StartGesture } from '../../types';
 import {
   Blockly,
   configureProgramBlocks,
   connectedProgramToolbox,
   programTheme,
   programToolboxIcons,
+  programVariableFlyout,
 } from '../../../core/program-blocks';
 import palette, { boardTabColors } from '../../../theme/colors';
 import { programReferences } from '../../../core/program-runtime';
@@ -39,7 +47,10 @@ import {
   useUpdateProgram,
 } from '../../../core/hooks';
 import { useI18n } from '../../../i18n';
-import errorMessage from '../../../utils/error-message';
+import {
+  localizableError,
+  useErrorMessage,
+} from '../../../utils/error-message';
 
 export function ProgramEditor({
   program,
@@ -49,20 +60,50 @@ export function ProgramEditor({
   close: () => void;
 }) {
   const { t, locale } = useI18n();
+  const describeError = useErrorMessage();
   const hubs = useHubs();
   const devices = useDevices();
   const states = useProgramStates();
   const update = useUpdateProgram();
   const remove = useRemoveProgram();
+  const start = useStartProgram();
+  const stop = useStopProgram();
   const [host, setHost] = useState<HTMLDivElement | null>(null);
   const workspace = useRef<Blockly.WorkspaceSvg | null>(null);
   const toolboxKey = useRef('');
+  const workspaceLocale = useRef(locale);
+  const keyboardTarget = useRef<HTMLDivElement | null>(null);
+  const mounted = useRef(true);
+  const test = useRef<{ owner: object; controller: AbortController } | null>(
+    null
+  );
   const [title, setTitle] = useState(program.title);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const running = states.get(program.id)?.running === true;
+  const state = states.get(program.id);
+  const hasProgramError = Boolean(state && Object.hasOwn(state, 'error'));
+  const locked = testing || stopping;
   const initial = useRef(program);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      test.current?.controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (test.current && !busy && !running) {
+      test.current.controller.abort();
+      test.current = null;
+      setTesting(false);
+    }
+  }, [busy, running]);
 
   useEffect(
     () => () => {
@@ -128,6 +169,8 @@ export function ProgramEditor({
           cyan: text('programCyan'),
           orange: text('programOrange'),
           noColor: text('programNoColor'),
+          decrement: text('programDecrement'),
+          decrementHint: text('programDecrementHint'),
         },
         programReferences(
           workspace.current
@@ -334,28 +377,108 @@ export function ProgramEditor({
       if (workspace.current) {
         if (toolboxKey.current !== key)
           workspace.current.updateToolbox(toolbox);
+        if (workspaceLocale.current !== locale) {
+          const ws = workspace.current;
+          const draft = Blockly.serialization.workspaces.save(ws);
+          const undo = [...ws.getUndoStack()];
+          const redo = [...ws.getRedoStack()];
+          Blockly.Events.disable();
+          try {
+            Blockly.serialization.workspaces.load(draft, ws);
+            ws.getUndoStack().splice(0, ws.getUndoStack().length, ...undo);
+            ws.getRedoStack().splice(0, ws.getRedoStack().length, ...redo);
+          } finally {
+            Blockly.Events.enable();
+          }
+        }
       } else {
         const ws = Blockly.inject(host, {
           theme: programTheme,
           toolbox,
+          sounds: typeof window.AudioContext === 'function',
           trashcan: true,
           scrollbars: true,
         });
         workspace.current = ws;
+        ws.registerToolboxCategoryCallback('VARIABLE', programVariableFlyout);
         Blockly.serialization.workspaces.load(initial.current.workspace, ws);
         Blockly.svgResize(ws);
       }
+      if (locked) workspace.current.hideComponents();
+      workspace.current.setIsReadOnly(locked);
+      workspaceLocale.current = locale;
       toolboxKey.current = key;
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(cause);
       workspace.current?.dispose();
       workspace.current = null;
     }
-  }, [host, hubs, devices, t, locale]);
+  }, [host, hubs, devices, t, locale, locked]);
+
+  const stopTest = async () => {
+    const { current } = test;
+    if (!current) return;
+    setBusy(true);
+    setStopping(true);
+    current.controller.abort();
+    try {
+      await stop(program.id, { owner: current.owner });
+    } finally {
+      if (test.current === current) test.current = null;
+      if (mounted.current) {
+        setTesting(false);
+        setStopping(false);
+        setBusy(false);
+      }
+    }
+  };
+  const closeEditor = async () => {
+    try {
+      await stopTest();
+      if (mounted.current) close();
+    } catch (cause) {
+      if (mounted.current) setError(cause);
+    }
+  };
+  const runTest = async () => {
+    if (test.current || busy || running) return;
+    const current = { owner: {}, controller: new AbortController() };
+    test.current = current;
+    setBusy(true);
+    setTesting(true);
+    setError(null);
+    try {
+      if (!workspace.current)
+        throw localizableError('programEditorUnavailable');
+      const draft = Blockly.serialization.workspaces.save(workspace.current);
+      workspace.current.hideComponents();
+      workspace.current.setIsReadOnly(true);
+      await start(program.id, {
+        workspace: draft,
+        owner: current.owner,
+        signal: current.controller.signal,
+        ...(keyboardTarget.current
+          ? { keyboardTarget: keyboardTarget.current }
+          : {}),
+      });
+    } catch (cause) {
+      current.controller.abort();
+      if (test.current === current) test.current = null;
+      if (mounted.current) {
+        workspace.current?.setIsReadOnly(false);
+        setTesting(false);
+        setError(cause);
+      }
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
 
   const save = () => {
+    if (busy || running || locked) return;
     try {
-      if (!workspace.current) throw new Error(t('programEditorUnavailable'));
+      if (!workspace.current)
+        throw localizableError('programEditorUnavailable');
       update(
         program.id,
         title,
@@ -363,18 +486,18 @@ export function ProgramEditor({
       );
       close();
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(cause);
     }
   };
   const removeTile = async () => {
     setBusy(true);
-    setError('');
+    setError(null);
     try {
       await remove(program.id);
       close();
     } catch (cause) {
       setConfirmRemove(false);
-      setError(errorMessage(cause));
+      setError(cause);
     } finally {
       setBusy(false);
     }
@@ -383,7 +506,7 @@ export function ProgramEditor({
     <Dialog
       open
       onClose={() => {
-        if (!busy && !confirmRemove) close();
+        if (!busy && !confirmRemove) void closeEditor();
       }}
       fullWidth
       maxWidth="lg"
@@ -395,13 +518,44 @@ export function ProgramEditor({
           fullWidth
           label={t('title')}
           value={title}
+          disabled={busy || locked}
           onChange={(event) => setTitle(event.target.value)}
           margin="dense"
         />
-        {running && (
+        {running && !testing && (
           <Alert severity="info">{t('programStopBeforeEditing')}</Alert>
         )}
-        {error && <Alert severity="error">{error}</Alert>}
+        <Alert severity={testing ? 'info' : 'warning'} sx={{ mt: 1 }}>
+          {testing ? t('programTestingDraft') : t('programTestSafety')}
+          {locked && ` ${t('programTestLocked')}`}
+        </Alert>
+        {(error !== null || hasProgramError) && (
+          <Alert severity="error">
+            {describeError(error !== null ? error : state?.error)}
+          </Alert>
+        )}
+        <Box
+          ref={keyboardTarget}
+          role="group"
+          tabIndex={testing && !stopping ? 0 : -1}
+          aria-label={t('programTestKeyboard')}
+          aria-describedby="program-test-keyboard-hint"
+          sx={{
+            mt: 1,
+            p: 1.5,
+            border: '1px dashed',
+            borderColor: 'divider',
+            borderRadius: 1,
+            '&:focus-visible': {
+              outline: '2px solid',
+              outlineColor: 'primary.main',
+            },
+          }}
+        >
+          <Typography id="program-test-keyboard-hint" variant="body2">
+            {t('programTestKeyboardHint')}
+          </Typography>
+        </Box>
         <Box
           ref={setHost}
           sx={{
@@ -475,15 +629,47 @@ export function ProgramEditor({
         <Button
           color="error"
           sx={{ mr: 'auto' }}
-          disabled={busy}
+          disabled={busy || locked}
           onClick={() => setConfirmRemove(true)}
         >
           {t('removeProgram')}
         </Button>
-        <Button color="inherit" disabled={busy} onClick={close}>
+        <Button
+          color="inherit"
+          disabled={busy}
+          onClick={() => {
+            void closeEditor();
+          }}
+        >
           {t('cancel')}
         </Button>
-        <Button variant="contained" disabled={busy || running} onClick={save}>
+        {testing || stopping ? (
+          <Button
+            color="error"
+            startIcon={<Stop />}
+            disabled={stopping}
+            onClick={() => {
+              void stopTest().catch(setError);
+            }}
+          >
+            {stopping ? t('programTestStopping') : t('programStopTest')}
+          </Button>
+        ) : (
+          <Button
+            startIcon={<PlayArrow />}
+            disabled={busy || running}
+            onClick={() => {
+              void runTest();
+            }}
+          >
+            {t('programTest')}
+          </Button>
+        )}
+        <Button
+          variant="contained"
+          disabled={busy || running || locked}
+          onClick={save}
+        >
           {t('save')}
         </Button>
       </DialogActions>
@@ -516,78 +702,139 @@ export function ProgramEditor({
   );
 }
 
-export default function ProgramTile({ program }: { program: ProgramRecord }) {
+export default function ProgramTile({
+  program,
+  onGesture,
+}: {
+  program: ProgramRecord;
+  onGesture?: StartGesture<ProgramRecord>;
+}) {
   const { t } = useI18n();
+  const describeError = useErrorMessage();
   const hubs = useHubs();
   const states = useProgramStates();
   const start = useStartProgram();
   const stop = useStopProgram();
   const [editing, setEditing] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<unknown>(null);
   const state = states.get(program.id);
+  const hasProgramError = Boolean(state && Object.hasOwn(state, 'error'));
+  const compact = program.w === 1;
   let referenced: string[] = [];
-  let referenceError = '';
+  let referenceError: unknown = null;
   try {
     referenced = [
       ...new Set(programReferences(program.workspace).map(({ uuid }) => uuid)),
     ];
   } catch (cause) {
-    referenceError = errorMessage(cause);
+    referenceError = cause;
   }
+  const actionError = error !== null ? error : state?.error;
+  const displayedError =
+    error !== null || hasProgramError ? actionError : referenceError;
   const invoke = async (action: () => Promise<void>) => {
-    setError('');
+    setError(null);
     try {
       await action();
     } catch (cause) {
-      setError(errorMessage(cause));
+      setError(cause);
     }
   };
   return (
-    <Box
+    <Paper
+      component="section"
+      variant="outlined"
+      aria-labelledby={`${program.id}-title`}
       data-program-id={program.id}
       sx={{
+        ...tileSx(),
         position: 'relative',
         zIndex: 1,
         gridColumn: `${program.x + 1} / span ${program.w}`,
         gridRow: `${program.y + 1} / span ${program.h}`,
-        bgcolor: 'background.paper',
-        border: '2px solid',
-        borderColor: state?.running ? 'success.main' : 'divider',
-        borderRadius: 2,
-        p: 1,
-        display: 'grid',
-        gridTemplateRows: 'minmax(0, 1fr) auto minmax(0, 1fr)',
+        ...(state?.running ? { borderColor: 'success.main' } : {}),
+        display: 'flex',
+        flexDirection: 'column',
+        minWidth: 0,
         minHeight: 0,
         overflow: 'hidden',
       }}
     >
-      <IconButton
-        size="small"
-        aria-label={t('settingsFor', { name: program.title })}
-        onClick={() => setEditing(true)}
-        sx={{ position: 'absolute', top: 2, right: 2, zIndex: 1 }}
+      <Box
+        sx={{ display: 'flex', alignItems: 'center', minWidth: 0, px: 0.25 }}
       >
-        <Settings />
-      </IconButton>
-      <Box sx={{ minHeight: 0, overflow: 'auto', pr: 4 }}>
-        <Typography sx={{ fontWeight: 'bold', overflowWrap: 'anywhere' }}>
-          {program.title}
-        </Typography>
-        {(error || state?.error || referenceError) && (
-          <Alert severity="error">
-            {error || state?.error || referenceError}
-          </Alert>
-        )}
+        <Tooltip disableInteractive title={t('dragToMove')}>
+          <Box
+            component="span"
+            role="img"
+            aria-label={t('moveNamed', { name: program.title })}
+            onPointerDown={(event) => onGesture?.(event, program, 'move')}
+            sx={{
+              display: 'inline-flex',
+              p: '5px',
+              cursor: 'grab',
+              touchAction: 'none',
+            }}
+          >
+            <DragIndicator fontSize="small" />
+          </Box>
+        </Tooltip>
+        <Tooltip title={program.title} describeChild>
+          <Typography
+            id={`${program.id}-title`}
+            variant="caption"
+            noWrap
+            sx={{ flex: 1, fontWeight: 'bold' }}
+          >
+            {program.title}
+          </Typography>
+        </Tooltip>
+        <Tooltip title={t('settingsFor', { name: program.title })}>
+          <IconButton
+            size="small"
+            aria-label={t('settingsFor', { name: program.title })}
+            onClick={() => setEditing(true)}
+          >
+            <Settings fontSize="small" />
+          </IconButton>
+        </Tooltip>
       </Box>
       <Box
-        sx={{ display: 'flex', justifyContent: 'center', alignItems: 'center' }}
+        sx={{
+          flex: 1,
+          minHeight: 0,
+          overflow: 'auto',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          gap: 0.5,
+          px: 0.75,
+          py: 0.25,
+        }}
       >
+        {(error !== null || hasProgramError || referenceError !== null) &&
+          (compact ? (
+            <Tooltip title={describeError(displayedError)}>
+              <Box
+                role="alert"
+                tabIndex={0}
+                aria-label={describeError(displayedError)}
+                sx={{ color: 'error.main', display: 'flex' }}
+              >
+                <ErrorOutline fontSize="small" />
+              </Box>
+            </Tooltip>
+          ) : (
+            <Alert severity="error">{describeError(displayedError)}</Alert>
+          ))}
         <IconButton
           size="large"
           color={state?.running ? 'error' : 'success'}
           sx={{
-            width: 80,
-            height: 80,
+            width: compact ? 48 : 80,
+            height: compact ? 48 : 80,
+            flexShrink: 0,
             bgcolor: state?.running ? 'error.main' : 'success.main',
             color: state?.running
               ? 'error.contrastText'
@@ -604,48 +851,93 @@ export default function ProgramTile({ program }: { program: ProgramRecord }) {
           }}
         >
           {state?.running ? (
-            <Stop sx={{ fontSize: 56 }} />
+            <Stop sx={{ fontSize: compact ? 32 : 56 }} />
           ) : (
-            <PlayArrow sx={{ fontSize: 56 }} />
+            <PlayArrow sx={{ fontSize: compact ? 32 : 56 }} />
           )}
         </IconButton>
       </Box>
-      <Stack
-        direction="row"
-        sx={{
-          gap: 0.5,
-          flexWrap: 'wrap',
-          alignContent: 'flex-end',
-          alignItems: 'flex-end',
-          minHeight: 0,
-          overflow: 'auto',
-        }}
+      <Box
+        sx={{ display: 'flex', alignItems: 'center', minWidth: 0, pl: 0.75 }}
       >
-        {referenced.map((uuid) => {
-          const hub = hubs.get(uuid);
-          const online = hub?.online === true;
-          const name = hub?.name ?? uuid;
-          const label = online ? name : `${name} (${t('offline')})`;
-          return (
-            <Chip
-              key={uuid}
-              size="small"
-              label={label}
-              title={label}
-              icon={online ? undefined : <LinkOff />}
-              color={online ? 'default' : 'error'}
-              variant={online ? 'filled' : 'outlined'}
-              sx={{
-                maxWidth: '100%',
-                ...(online ? { bgcolor: hub.color, color: 'black' } : {}),
-              }}
-            />
-          );
-        })}
-      </Stack>
+        <Stack
+          direction="row"
+          sx={{
+            gap: 0.5,
+            flex: 1,
+            minWidth: 0,
+            alignItems: 'center',
+            overflow: 'auto',
+          }}
+        >
+          {referenced.map((uuid) => {
+            const hub = hubs.get(uuid);
+            const online = hub?.online === true;
+            const name = hub?.name ?? uuid;
+            const label = online ? name : `${name} (${t('offline')})`;
+            if (compact)
+              return (
+                <Tooltip key={uuid} title={label}>
+                  <Box
+                    component="span"
+                    role="img"
+                    tabIndex={0}
+                    aria-label={label}
+                    sx={{
+                      flexShrink: 0,
+                      width: 12,
+                      height: 12,
+                      borderRadius: '50%',
+                      bgcolor: online ? hub.color : 'error.main',
+                      border: '1px solid',
+                      borderColor: 'text.secondary',
+                      display: 'inline-flex',
+                    }}
+                  >
+                    {!online && (
+                      <LinkOff sx={{ fontSize: 10, color: 'white' }} />
+                    )}
+                  </Box>
+                </Tooltip>
+              );
+            return (
+              <Chip
+                key={uuid}
+                size="small"
+                label={label}
+                title={label}
+                icon={online ? undefined : <LinkOff />}
+                color={online ? 'default' : 'error'}
+                variant={online ? 'filled' : 'outlined'}
+                sx={{
+                  maxWidth: '100%',
+                  flexShrink: 0,
+                  ...(online ? { bgcolor: hub.color, color: 'black' } : {}),
+                }}
+              />
+            );
+          })}
+        </Stack>
+        <Tooltip disableInteractive title={t('dragToResize')}>
+          <Box
+            component="span"
+            role="img"
+            aria-label={t('resizeNamed', { name: program.title })}
+            onPointerDown={(event) => onGesture?.(event, program, 'resize')}
+            sx={{
+              display: 'inline-flex',
+              p: '5px',
+              cursor: 'nwse-resize',
+              touchAction: 'none',
+            }}
+          >
+            <OpenInFull sx={{ fontSize: 16 }} />
+          </Box>
+        </Tooltip>
+      </Box>
       {editing && (
         <ProgramEditor program={program} close={() => setEditing(false)} />
       )}
-    </Box>
+    </Paper>
   );
 }

@@ -290,11 +290,18 @@ export async function runProgram(
           variables.set(variableId(block), next);
           break;
         }
-        case 'math_change': {
+        case 'math_change':
+        case 'wcp_decrement': {
           const id = variableId(block);
           const delta = numeric(await value(input(block, 'DELTA'), current));
           check(current);
-          variables.set(id, numeric(numeric(variables.get(id)) + delta));
+          variables.set(
+            id,
+            numeric(
+              numeric(variables.get(id)) +
+                (block.type === 'wcp_decrement' ? -delta : delta)
+            )
+          );
           break;
         }
         case 'wcp_motor':

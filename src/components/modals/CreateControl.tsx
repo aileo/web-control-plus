@@ -24,6 +24,7 @@ import Size, { SizePreview } from '../../features/controls/shared/Size';
 import type { ControlType, Size as TileSize } from '../../core/types';
 import type { DialogBusyProps } from '../types';
 import useModalAction from '../../core/hooks/useModalAction';
+import { controlLabelKeys, useI18n } from '../../i18n';
 
 const previews = '& [data-control-preview], & [data-size-preview]';
 const zoom = { [previews]: { transform: 'scale(1.03)' } };
@@ -63,6 +64,7 @@ function CreateControl({
   port: string;
 }) {
   const device = useDevice(uuid, port);
+  const { t } = useI18n();
   const stepRange = stepAngleRange(device);
   const hub = useHub(uuid);
   const controls = useBoardOccupancy();
@@ -79,6 +81,10 @@ function CreateControl({
   );
   const available = hub?.online && device?.connected;
   const choices = definition ? [definition] : proposals;
+  const choiceLabel = (choice: (typeof proposals)[number]) =>
+    `${t(controlLabelKeys[choice.type])}${
+      choice.motorMode ? ` - ${t(choice.motorMode)}` : ''
+    }`;
   const full =
     choices.length > 0 &&
     !choices.some((value) =>
@@ -112,7 +118,7 @@ function CreateControl({
   return (
     <>
       <DialogTitle id="control-dialog-title">
-        {type ? 'Choose a tile size' : 'Choose a control'}
+        {t(type ? 'chooseTileSize' : 'chooseControl')}
       </DialogTitle>
       <DialogContent
         dividers
@@ -120,36 +126,25 @@ function CreateControl({
       >
         <Typography>
           {hub?.name || uuid} - {port} -{' '}
-          {getDeviceType(device?.type.text).label}
+          {t(getDeviceType(device?.type.text).labelKey)}
         </Typography>
         <Typography variant="caption" color="text.secondary">
-          {type
-            ? 'Click a size to add the tile to your board.'
-            : 'Choose a control. Previews never operate your device.'}
+          {t(type ? 'chooseSizeHint' : 'chooseControlHint')}
         </Typography>
         {!available && (
-          <Alert severity="warning">This device is disconnected.</Alert>
+          <Alert severity="warning">{t('disconnectedDevice')}</Alert>
         )}
         {available && !proposals.length && (
-          <Alert severity="warning">
-            No compatible control for this device.
-          </Alert>
+          <Alert severity="warning">{t('noCompatibleControl')}</Alert>
         )}
         {type && !definition && available && (
-          <Alert severity="warning">
-            Device changed. Go back to choose a compatible control.
-          </Alert>
+          <Alert severity="warning">{t('deviceChanged')}</Alert>
         )}
-        {full && (
-          <Alert severity="warning">
-            Board full: no space for this control. Move, resize, remove another
-            control or add new board.
-          </Alert>
-        )}
+        {full && <Alert severity="warning">{t('boardFullControl')}</Alert>}
         {error && <Alert severity="error">{error}</Alert>}
         <Box
           role="group"
-          aria-label={type ? 'Tile sizes' : 'Control types'}
+          aria-label={t(type ? 'tileSizes' : 'controlTypes')}
           sx={{
             display: 'grid',
             gap: 1,
@@ -163,7 +158,7 @@ function CreateControl({
                 key={`${proposal.type}-${proposal.motorMode ?? ''}`}
                 type="button"
                 autoFocus={index === 0}
-                aria-label={`Choose ${proposal.label}`}
+                aria-label={t('chooseNamed', { name: choiceLabel(proposal) })}
                 disabled={busy || !available}
                 sx={choiceSx}
                 onClick={() => {
@@ -176,18 +171,21 @@ function CreateControl({
               >
                 <ControlPreview type={proposal.type} hubColor={hub?.color} />
                 <Typography component="span" variant="subtitle2">
-                  {proposal.label}
+                  {choiceLabel(proposal)}
                 </Typography>
               </ButtonBase>
             ))}
           {definition?.sizes.map((size) => {
             const fits = Boolean(findSpace(controls, size));
-            const sizeLabel = `${size.w} by ${size.h}`;
             return (
               <ButtonBase
                 key={`${size.w}x${size.h}`}
                 type="button"
-                aria-label={`Create ${definition.label}, ${sizeLabel}`}
+                aria-label={t('createNamedSize', {
+                  name: choiceLabel(definition),
+                  width: size.w,
+                  height: size.h,
+                })}
                 autoFocus={firstSize === size}
                 disabled={busy || !available || !fits}
                 onClick={() => create(size)}
@@ -208,7 +206,7 @@ function CreateControl({
                 </Typography>
                 {!fits && (
                   <Typography component="span" variant="caption">
-                    No space
+                    {t('noSpace')}
                   </Typography>
                 )}
               </ButtonBase>
@@ -226,11 +224,11 @@ function CreateControl({
               clearError();
             }}
           >
-            Back
+            {t('back')}
           </Button>
         )}
         <Button color="inherit" onClick={close} disabled={busy}>
-          Cancel
+          {t('cancel')}
         </Button>
       </DialogActions>
     </>

@@ -6,7 +6,7 @@ import CreateControl from './modals/CreateControl';
 import ControlConfig from './modals/ControlConfig';
 import HubConfig from './modals/HubConfig';
 
-type SettingsModal = Exclude<ModalState, { name: null | 'boardHelp' }>;
+type SettingsModal = Exclude<ModalState, { name: null }>;
 
 // Render the dialog matching the active settings modal.
 function ControlDialog({ modal }: { modal: SettingsModal }) {
@@ -56,7 +56,7 @@ function ControlDialog({ modal }: { modal: SettingsModal }) {
 // Render the active modal and coordinate dialog visibility.
 function Modal() {
   const modal = useModal();
-  return modal.name && modal.name !== 'boardHelp' ? (
+  return modal.name ? (
     <ControlDialog
       key={`${modal.name}:${JSON.stringify(modal.context)}`}
       modal={modal}

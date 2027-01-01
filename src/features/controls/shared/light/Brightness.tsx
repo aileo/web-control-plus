@@ -1,5 +1,6 @@
 import React from 'react';
 import SliderFace, { RangeInput } from '../SliderFace';
+import { useI18n } from '../../../../i18n';
 
 // Render the brightness slider for a light control.
 function Brightness({
@@ -13,6 +14,7 @@ function Brightness({
   vertical: boolean;
   onChange: (value: number) => void;
 }) {
+  const { t } = useI18n();
   return (
     <SliderFace
       speed={value}
@@ -21,7 +23,7 @@ function Brightness({
       vertical={vertical}
       input={
         <RangeInput
-          aria-label="Light brightness"
+          aria-label={t('lightBrightness')}
           vertical={vertical}
           min={0}
           max={100}

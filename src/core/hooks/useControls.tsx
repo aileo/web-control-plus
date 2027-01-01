@@ -27,7 +27,11 @@ import {
   isSupportedSize,
 } from '../control-layout';
 import { hasSameHubSignature } from '../hub-replacement';
-import type { ProgramTile } from '../program';
+import {
+  defaultProgramSize,
+  isProgramSize,
+  type ProgramTile,
+} from '../program';
 import {
   programReferences,
   runProgram,
@@ -53,6 +57,8 @@ import {
   type ProjectSnapshot,
 } from '../project';
 import logger from '../../utils/logger';
+import { controlLabelKeys, useI18n } from '../../i18n';
+import { localizableError, useErrorMessage } from '../../utils/error-message';
 import { ledCapabilities, type LightChanges } from '../leds';
 import PositionMotor, { type PositionState } from '../position-motor';
 import VirtualServo from '../virtual-servo';
@@ -79,11 +85,19 @@ import {
 } from './useDevices';
 import {
   canHandleKeyboardShortcut,
+  canHandleProgramTestShortcut,
   useControlKeyboard,
   type KeyPressEntry,
 } from './useControlKeyboard';
 
 type DeviceMap = Map<string, Map<string, DeviceInfo>>;
+export type ProgramDraftTest = {
+  workspace: Readonly<Record<string, unknown>>;
+  owner: object;
+  signal: AbortSignal;
+  keyboardTarget?: HTMLElement;
+};
+type ProgramStopOptions = { owner?: object; error?: unknown };
 // Collect the persisted hub and device details for project snapshots.
 function projectHardware(
   hubs: Map<string, HubInfo>,
@@ -197,16 +211,17 @@ type ControlContextValue = {
   replaceOfflineHub: (oldUuid: string, newUuid: string) => Promise<void>;
   stopAll: () => Promise<void>;
   programs: ProgramTile[];
-  programStates: Map<string, { running: boolean; error?: string }>;
+  programStates: Map<string, { running: boolean; error?: unknown }>;
   addProgram: (title?: string) => ProgramTile;
+  updateProgramLayout: (id: string, rect: Rect, expected?: Rect) => void;
   updateProgram: (
     id: string,
     title: string,
     workspace: Record<string, unknown>
   ) => void;
   removeProgram: (id: string) => Promise<void>;
-  startProgram: (id: string) => Promise<void>;
-  stopProgram: (id: string) => Promise<void>;
+  startProgram: (id: string, draft?: ProgramDraftTest) => Promise<void>;
+  stopProgram: (id: string, options?: ProgramStopOptions) => Promise<void>;
   snapshotProject: (name: string) => ProjectSnapshot;
   restoreProject: (
     snapshot: ProjectSnapshot,
@@ -314,6 +329,7 @@ function lightConflict(
 
 // Manage controls, boards, subscriptions, and motor commands for the app.
 export function ControlsProvider({ children }: PropsWithChildren) {
+  const { t } = useI18n();
   const hubs = useHubs();
   const commitOfflineHubReplacement = useCommitOfflineHubReplacement();
   const commitOfflineHubReplacementRef = useRef(commitOfflineHubReplacement);
@@ -336,7 +352,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
   const [programs, setPrograms] = useState<ProgramTile[]>([]);
   const programsRef = useRef(programs);
   const [programStates, setProgramStates] = useState<
-    Map<string, { running: boolean; error?: string }>
+    Map<string, { running: boolean; error?: unknown }>
   >(() => new Map());
   const programRuns = useRef(
     new Map<
@@ -347,13 +363,19 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         references: ControlTarget[];
         hubReferences: Array<{ uuid: string; connectionOrder: number }>;
         sensors: SensorTarget[];
+        owner?: object;
+        release?: () => void;
         stopping?: Promise<void>;
       }
     >()
   );
   const programSerial = useRef(0);
-  const [boards, setBoards] = useState<Board[]>([
-    { id: 'board-1', name: 'Board 1', controlIds: [] },
+  const [boards, setBoards] = useState<Board[]>(() => [
+    {
+      id: 'board-1',
+      name: t('defaultBoardName', { number: 1 }),
+      controlIds: [],
+    },
   ]);
   const [selectedBoardId, setSelectedBoardId] = useState('board-1');
   const boardsRef = useRef(boards);
@@ -1379,7 +1401,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           const control = validate({
             id,
             type: input.type,
-            title: input.title ?? definition.label,
+            title: input.title ?? t(controlLabelKeys[input.type]),
             uuid: input.uuid,
             port: input.port,
             ...position,
@@ -1556,6 +1578,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
     removeOfflineHubDevices,
     targetIsCurrent,
     setDeviceLight,
+    t,
     updateBoards,
   ]);
 
@@ -1572,11 +1595,13 @@ export function ControlsProvider({ children }: PropsWithChildren) {
   });
 
   const stopProgram = useCallback(
-    (id: string, reason?: string): Promise<void> => {
+    (id: string, options: ProgramStopOptions = {}): Promise<void> => {
       const run = programRuns.current.get(id);
-      if (!run) return Promise.resolve();
+      if (!run || (options.owner && options.owner !== run.owner))
+        return Promise.resolve();
       if (run.stopping) return run.stopping;
       run.controller.abort();
+      run.release?.();
       run.stopping = (async () => {
         const results = await Promise.allSettled(
           [...run.targets.values()]
@@ -1585,23 +1610,31 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         );
         if (programRuns.current.get(id) === run) programRuns.current.delete(id);
         syncProgramSubscriptions();
+        await life.current.subscriptionQueue;
         const failure = results.find((result) => result.status === 'rejected');
-        let message = reason;
-        if (failure?.status === 'rejected') {
-          message =
-            failure.reason instanceof Error
-              ? failure.reason.message
-              : String(failure.reason);
-        }
+        const cleanupFailure = run.sensors
+          .map((sensor) =>
+            life.current.subscriptions.get(subscriptionKey(sensor))
+          )
+          .find((subscription) => subscription?.state === 'cleanup-failed');
+        const failed =
+          failure?.status === 'rejected' || cleanupFailure !== undefined;
+        const cause =
+          failure?.status === 'rejected'
+            ? failure.reason
+            : cleanupFailure?.error;
+        const programError = cause ?? options.error;
         setProgramStates((previous) =>
           new Map(previous).set(id, {
             running: false,
-            ...(message ? { error: message } : {}),
+            ...(failed || Object.hasOwn(options, 'error')
+              ? { error: programError }
+              : {}),
           })
         );
-        if (failure?.status === 'rejected') {
-          report(failure.reason);
-          throw failure.reason;
+        if (failed) {
+          report(cause);
+          throw cause;
         }
       })();
       return run.stopping;
@@ -1610,14 +1643,18 @@ export function ControlsProvider({ children }: PropsWithChildren) {
   );
 
   const startProgram = useCallback(
-    async (id: string) => {
+    async (id: string, draft?: ProgramDraftTest) => {
+      if (draft?.signal.aborted) throw draft.signal.reason;
       if (projectChange.current || removingBoard.current)
         throw new Error('A project change is in progress');
       if (programRuns.current.has(id))
         throw new Error('Program is already running');
       const program = programsRef.current.find((item) => item.id === id);
       if (!program) throw new Error('Program no longer exists');
-      const references = programReferences(program.workspace);
+      const executionWorkspace = structuredClone(
+        draft?.workspace ?? program.workspace
+      );
+      const references = programReferences(executionWorkspace);
       const resolved = new Map<string, ControlTarget>();
       const hubReferences = new Map<string, number>();
       const sensors: SensorTarget[] = [];
@@ -1711,6 +1748,9 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         if (reference.kind === 'wcp_when_rotation')
           sensors.push({ ...found, mode: 2 });
       });
+      const cancelTest = () => {
+        if (draft) void stopProgram(id, { owner: draft.owner }).catch(report);
+      };
       const run = {
         controller: new AbortController(),
         targets: new Map<string, ControlTarget>(),
@@ -1720,8 +1760,13 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           connectionOrder,
         })),
         sensors,
+        owner: draft?.owner,
+        release: draft
+          ? () => draft.signal.removeEventListener('abort', cancelTest)
+          : undefined,
       };
       programRuns.current.set(id, run);
+      draft?.signal.addEventListener('abort', cancelTest, { once: true });
       setProgramStates((previous) =>
         new Map(previous).set(id, { running: true })
       );
@@ -1765,7 +1810,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
               );
           });
           await runProgram(
-            program.workspace,
+            executionWorkspace,
             {
               motor: async (item, speed, handler) => {
                 const motor = getTarget(item, handler);
@@ -1854,12 +1899,16 @@ export function ControlsProvider({ children }: PropsWithChildren) {
               },
               watchKey: (key, listener, eventType) => {
                 const pressed = new Set<string>();
+                const canHandle = (event: KeyboardEvent) =>
+                  draft
+                    ? canHandleProgramTestShortcut(event, draft.keyboardTarget)
+                    : canHandleKeyboardShortcut(event);
                 const down = (event: KeyboardEvent) => {
                   const token = event.code || normalizeShortcutKey(event.key);
                   if (
                     token &&
                     !event.repeat &&
-                    canHandleKeyboardShortcut(event) &&
+                    canHandle(event) &&
                     normalizeShortcutKey(event.key) === key &&
                     !pressed.has(token)
                   ) {
@@ -1874,7 +1923,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
                     pressed.delete(token) &&
                     eventType === 'keyup' &&
                     !event.repeat &&
-                    canHandleKeyboardShortcut(event) &&
+                    canHandle(event) &&
                     normalizeShortcutKey(event.key) === key
                   )
                     listener();
@@ -1897,9 +1946,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           ensureAvailable();
         } catch (cause) {
           if (!run.controller.signal.aborted) {
-            const message =
-              cause instanceof Error ? cause.message : String(cause);
-            await stopProgram(id, message).catch(report);
+            logger.error('Program action failed', cause);
+            await stopProgram(id, { error: cause }).catch(report);
           }
         }
       })();
@@ -1929,10 +1977,9 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         const uuid = missing?.uuid ?? missingHub!.uuid;
         const name = hubs.get(uuid)?.name ?? uuid;
         const detail = missing ? ` / ${missing.port}` : '';
-        void stopProgram(
-          id,
-          `Hub or device unavailable: ${name}${detail}`
-        ).catch(report);
+        void stopProgram(id, {
+          error: new Error(`Hub or device unavailable: ${name}${detail}`),
+        }).catch(report);
       }
     });
   }, [hubs, devices, report, stopProgram, targetIsCurrent, isHubCurrent]);
@@ -1994,19 +2041,22 @@ export function ControlsProvider({ children }: PropsWithChildren) {
     return () => {
       document.removeEventListener('visibilitychange', hide);
       window.removeEventListener('pagehide', pagehide);
-      programRuns.current.forEach((run) => run.controller.abort());
+      programRuns.current.forEach((run) => {
+        run.controller.abort();
+        run.release?.();
+      });
     };
   }, [report, stopAll]);
 
   const boardActions = useMemo(
     () => ({
-      addProgram: (title = 'Program') => {
+      addProgram: (title = t('programDefaultName')) => {
         if (projectChange.current || removingBoard.current)
           throw new Error('A project change is in progress');
-        const position = findSpace(occupancyForBoard(selectedRef.current), {
-          w: 2,
-          h: 2,
-        });
+        const position = findSpace(
+          occupancyForBoard(selectedRef.current),
+          defaultProgramSize
+        );
         if (!position) throw new Error('Board full: no space for a program');
         const id = allocateSerialId(
           'program-',
@@ -2025,6 +2075,31 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         programsRef.current = [...programsRef.current, program];
         setPrograms(programsRef.current);
         return program;
+      },
+      updateProgramLayout: (id: string, rect: Rect, expected?: Rect) => {
+        if (projectChange.current || removingBoard.current)
+          throw localizableError('errorBoardChange');
+        const current = programsRef.current.find(
+          (program) => program.id === id
+        );
+        if (!current || current.boardId !== selectedRef.current)
+          throw localizableError('programChanged');
+        if (
+          expected &&
+          (['x', 'y', 'w', 'h'] as const).some(
+            (key) => current[key] !== expected[key]
+          )
+        )
+          throw localizableError('programChanged');
+        if (!isProgramSize(rect)) throw localizableError('errorProgramSize');
+        if (!canPlace(occupancyForBoard(current.boardId), rect, id))
+          throw localizableError('errorPosition');
+        programsRef.current = programsRef.current.map((program) =>
+          program.id === id
+            ? { ...program, x: rect.x, y: rect.y, w: rect.w, h: rect.h }
+            : program
+        );
+        setPrograms(programsRef.current);
       },
       updateProgram: (
         id: string,
@@ -2073,7 +2148,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           ...boardsRef.current,
           {
             id,
-            name: `Board ${boardSerial.current}`,
+            name: t('defaultBoardName', { number: boardSerial.current }),
             controlIds: [],
           },
         ]);
@@ -2258,6 +2333,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       stopMotors,
       stopProgram,
       startProgram,
+      t,
       targetIsCurrent,
       unsubscribe,
       updateBoards,
@@ -2364,6 +2440,7 @@ export const usePrograms = hookFactory('programs');
 export const useProgramStates = hookFactory('programStates');
 export const useAddProgram = hookFactory('addProgram');
 export const useUpdateProgram = hookFactory('updateProgram');
+export const useUpdateProgramLayout = hookFactory('updateProgramLayout');
 export const useRemoveProgram = hookFactory('removeProgram');
 export const useStartProgram = hookFactory('startProgram');
 export const useStopProgram = hookFactory('stopProgram');
@@ -2400,6 +2477,7 @@ export const useAllControls = hookFactory('allControls');
 
 // Resolve a control's current status and any reported error.
 export function useControlStatus(id: string) {
+  const describeError = useErrorMessage();
   const control = useControl(id);
   const controls = useAllControls();
   const hubs = useHubs();
@@ -2439,7 +2517,7 @@ export function useControlStatus(id: string) {
     control,
     device,
     available: !reason,
-    reason,
+    reason: reason ? describeError(new Error(reason)) : null,
     subscription,
     error: issues.get(id),
   };

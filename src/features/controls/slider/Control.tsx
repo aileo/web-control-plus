@@ -5,6 +5,7 @@ import Error from '../shared/Error';
 import useServoRelease from '../shared/useServoRelease';
 import type { ControlOf } from '../../../core/types';
 import SliderFace, { RangeInput } from '../shared/SliderFace';
+import { useI18n } from '../../../i18n';
 
 const handleHeight = 28;
 const speedKeys = [
@@ -19,6 +20,7 @@ const speedKeys = [
 ];
 
 function SpeedSlider({ control }: { control: ControlOf<'slider'> }) {
+  const { t } = useI18n();
   const { speed, command, error, available, connectionId } = useMotorControl(
     control.id
   );
@@ -115,7 +117,7 @@ function SpeedSlider({ control }: { control: ControlOf<'slider'> }) {
           vertical={vertical}
           input={
             <RangeInput
-              aria-label="Motor speed"
+              aria-label={t('motorSpeed')}
               vertical={vertical}
               value={speed}
               disabled={!available}
@@ -152,6 +154,7 @@ function SpeedSlider({ control }: { control: ControlOf<'slider'> }) {
 }
 
 function ServoSlider({ control }: { control: ControlOf<'slider'> }) {
+  const { t } = useI18n();
   const { state, reference, available, ready, move, center, error } =
     usePositionControl(control.id, true);
   const autoReturn = control.options.autoReturnToCenter;
@@ -175,7 +178,7 @@ function ServoSlider({ control }: { control: ControlOf<'slider'> }) {
           vertical={vertical}
           input={
             <RangeInput
-              aria-label="Servo target position"
+              aria-label={t('servoTargetPosition')}
               min={0}
               max={100}
               vertical={vertical}
@@ -183,8 +186,8 @@ function ServoSlider({ control }: { control: ControlOf<'slider'> }) {
               disabled={!ready && !(autoReturn && reference)}
               aria-valuetext={
                 state?.target == null
-                  ? 'Not active'
-                  : `Requested ${state.target} degrees`
+                  ? t('notActive')
+                  : t('requestedDegrees', { value: state.target })
               }
               onChange={(event) => {
                 if (ready) void move(Number(event.target.value) / 100);
@@ -220,19 +223,19 @@ function ServoSlider({ control }: { control: ControlOf<'slider'> }) {
         />
       </Box>
       {state?.target != null && (
-        <Typography variant="caption">Requested: {state.target}°</Typography>
+        <Typography variant="caption">
+          {t('requestedAngle', { value: state.target })}
+        </Typography>
       )}
       {state &&
         state.target == null &&
         !state.active &&
         available &&
         !error && (
-          <Typography variant="caption">
-            Select Servo again to reset zero
-          </Typography>
+          <Typography variant="caption">{t('resetServoZero')}</Typography>
         )}
       {!available && (
-        <Typography variant="caption">Servo unavailable</Typography>
+        <Typography variant="caption">{t('servoUnavailable')}</Typography>
       )}
       <Error error={error} />
     </Box>

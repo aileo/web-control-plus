@@ -14,7 +14,7 @@ import {
   Tooltip,
 } from '@mui/material';
 import AddLink from '@mui/icons-material/AddLink';
-import errorMessage from '../../../utils/error-message';
+import { useErrorMessage } from '../../../utils/error-message';
 import logger from '../../../utils/logger';
 import { matchingOfflineHubUuids } from '../../../core/hub-replacement';
 import {
@@ -51,6 +51,7 @@ function inventorySummary(
 
 // Render hub connection and disconnected-hub replacement workflows.
 function ConnectHub() {
+  const errorMessage = useErrorMessage();
   const { t } = useI18n();
   const add = useAddHub();
   const connecting = useConnectingHub();
@@ -67,7 +68,7 @@ function ConnectHub() {
   );
   const [selectedCandidate, setSelectedCandidate] = useState('');
   const [replacementBusy, setReplacementBusy] = useState(false);
-  const [replacementError, setReplacementError] = useState<string | null>(null);
+  const [replacementError, setReplacementError] = useState<unknown>(null);
   const lastInventoryLog = useRef<string | null>(null);
 
   useEffect(() => {
@@ -199,7 +200,7 @@ function ConnectHub() {
       setReplacement(null);
       setSelectedCandidate('');
     } catch (cause) {
-      setReplacementError(errorMessage(cause));
+      setReplacementError(cause);
     } finally {
       setReplacementBusy(false);
     }
@@ -254,9 +255,9 @@ function ConnectHub() {
           {t('replaceDisconnectedHub')}
         </DialogTitle>
         <DialogContent>
-          {replacementError && (
+          {Boolean(replacementError) && (
             <Alert severity="error" sx={{ mb: 2 }}>
-              {replacementError}
+              {errorMessage(replacementError)}
             </Alert>
           )}
           {availableCandidates.length > 1 && (

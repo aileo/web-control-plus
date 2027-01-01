@@ -6,6 +6,7 @@ import {
   Typography,
 } from '@mui/material';
 import type { ControlConfigProps } from '../shared/types';
+import { useI18n } from '../../../i18n';
 
 // Render the arrows-specific speed and release settings.
 export default function ArrowsConfig({
@@ -13,10 +14,11 @@ export default function ArrowsConfig({
   busy,
   setOption,
 }: ControlConfigProps) {
+  const { t } = useI18n();
   return (
     <>
       <TextField
-        label="Speed (%)"
+        label={`${t('speed')} (%)`}
         type="number"
         value={options.speed}
         required
@@ -30,7 +32,7 @@ export default function ArrowsConfig({
         slotProps={{ htmlInput: { min: 1, max: 100, step: 1 } }}
       />
       <FormControlLabel
-        label="Stop on release"
+        label={t('stopOnRelease')}
         control={
           <Checkbox
             checked={options.stopOnRelease === true}
@@ -41,9 +43,7 @@ export default function ArrowsConfig({
           />
         }
       />
-      <Typography variant="caption">
-        Changes apply to your next input, not the current motor speed.
-      </Typography>
+      <Typography variant="caption">{t('controlChangesNextInput')}</Typography>
     </>
   );
 }

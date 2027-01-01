@@ -1,7 +1,7 @@
 import { controlOptions, validateControlShortcuts } from './controls';
 import { isBoardColor } from './board-colors';
 import { canPlace, isSupportedSize } from './control-layout';
-import type { ProgramTile } from './program';
+import { isProgramSize, type ProgramTile } from './program';
 import type {
   Board,
   BoardOccupant,
@@ -318,8 +318,7 @@ export function validateProject(value: unknown): ProjectSnapshot {
       typeof entry.title !== 'string' ||
       !entry.title.trim() ||
       entry.title.trim().length > 80 ||
-      entry.w !== 2 ||
-      entry.h !== 2 ||
+      !isProgramSize(entry) ||
       !isRecord(entry.workspace)
     ) {
       throw new Error('Project contains an invalid program');

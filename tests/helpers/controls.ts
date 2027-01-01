@@ -58,6 +58,7 @@ type SourceModules = {
   'hooks/useHubs': typeof import('../../src/core/hooks/useHubs.tsx');
   'hooks/useDevices': typeof import('../../src/core/hooks/useDevices.tsx');
   'hooks/useControls': typeof import('../../src/core/hooks/useControls.tsx');
+  'hooks/useControlKeyboard': typeof import('../../src/core/hooks/useControlKeyboard.ts');
   'hooks/useNavigation': typeof import('../../src/core/hooks/useNavigation.tsx');
   'hooks/useToast': typeof import('../../src/core/hooks/useToast.tsx');
   'hooks/useHelpPreference': typeof import('../../src/core/hooks/useHelpPreference.ts');
@@ -83,7 +84,9 @@ type SourceModules = {
   'core/project-export': typeof import('../../src/core/project-export.ts');
   'core/project-import': typeof import('../../src/core/project-import.ts');
   'core/program-blocks': typeof import('../../src/core/program-blocks.ts');
+  'core/program': typeof import('../../src/core/program.ts');
   'utils/deviceTypes': typeof import('../../src/utils/device-types/index.ts');
+  'utils/error-message': typeof import('../../src/utils/error-message.ts');
   'theme/colors': typeof import('../../src/theme/colors.ts');
 };
 
@@ -201,6 +204,7 @@ export function createSourceLoader({
       'Error',
       'AbortController',
       'AbortSignal',
+      'structuredClone',
     ] as const) {
       if (!Object.hasOwn(globals, globalName)) {
         Object.defineProperty(context, globalName, {
@@ -270,6 +274,7 @@ export const devices = loadSource('hooks/useDevices');
 export const controls = loadSource('hooks/useControls');
 export const navigation = loadSource('hooks/useNavigation');
 export const toast = loadSource('hooks/useToast');
+const i18n = loadSource('i18n');
 export const project = loadSource('core/project');
 export const projectImport = loadSource('core/project-import');
 
@@ -442,6 +447,7 @@ export async function mount(
   let show = true;
   function useProbeAPI() {
     return {
+      setLocale: i18n.useI18n().setLocale,
       controls: controls.useControls(),
       allControls: controls.useAllControls(),
       boards: controls.useBoards(),
@@ -457,10 +463,12 @@ export async function mount(
       programStates: controls.useProgramStates(),
       addProgram: controls.useAddProgram(),
       updateProgram: controls.useUpdateProgram(),
+      updateProgramLayout: controls.useUpdateProgramLayout(),
       removeProgram: controls.useRemoveProgram(),
       startProgram: controls.useStartProgram(),
       stopProgram: controls.useStopProgram(),
       snapshotProject: controls.useProjectSnapshot(),
+      markProjectSaved: controls.useMarkProjectSaved(),
       restoreProject: controls.useRestoreProject(),
       activeLocalSave: controls.useActiveLocalSave(),
       setActiveLocalSave: controls.useSetActiveLocalSave(),
@@ -547,13 +555,17 @@ export async function mount(
       React.createElement(
         CacheProvider,
         { value: cache },
-        strict
-          ? React.createElement(
-              React.StrictMode,
-              null,
-              React.createElement(App)
-            )
-          : React.createElement(App)
+        React.createElement(
+          i18n.I18nProvider,
+          null,
+          strict
+            ? React.createElement(
+                React.StrictMode,
+                null,
+                React.createElement(App)
+              )
+            : React.createElement(App)
+        )
       )
     );
   const unmount = async () => {

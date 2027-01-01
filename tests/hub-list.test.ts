@@ -412,11 +412,11 @@ test('hub toolbar renders a Map and handles pending and failed connections', asy
     assert.equal(deviceList.textContent.includes('TECHNIC_'), false);
     assert.equal(
       present(tile('C')).title,
-      'C - TECHNIC_LARGE_LINEAR_MOTOR - Connected - Create control'
+      'C - Big motor - Connected - Create control'
     );
     assert.equal(
       present(tile('VOLTAGE_SENSOR')).title,
-      'VOLTAGE_SENSOR - VOLTAGE_SENSOR - Connected'
+      'VOLTAGE_SENSOR - Voltage sensor - Connected'
     );
     assert.equal(
       window.getComputedStyle(present(tile('B'))).opacity,

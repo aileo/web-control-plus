@@ -4,6 +4,7 @@ import { CONSTS } from '../../../core/clients/lego';
 import { legoColors } from '../../../theme/lego';
 import colors from '../../../core/lego-colors';
 import type { ControlOf, DeviceInfo } from '../../../core/types';
+import { colorLabelKeys, useI18n } from '../../../i18n';
 
 const { Color: ColorCode } = CONSTS;
 
@@ -24,6 +25,7 @@ function ColorReading({
   delay: number;
   control: ColorProps['control'];
 }) {
+  const { t } = useI18n();
   const [stable, setStable] = useState<number>();
   useEffect(() => {
     if (!delay) return undefined;
@@ -35,13 +37,16 @@ function ColorReading({
     typeof reading === 'number' && Number.isInteger(reading)
       ? colors[reading]
       : null;
-  let label = color?.label || 'Unknown color';
-  if (reading === undefined) label = 'Waiting for color';
-  else if (reading === ColorCode.NONE) label = 'No color detected';
+  let label =
+    color && reading !== undefined && colorLabelKeys[reading]
+      ? t(colorLabelKeys[reading])
+      : t('unknownColor');
+  if (reading === undefined) label = t('waitingColor');
+  else if (reading === ColorCode.NONE) label = t('noColorDetected');
   return (
     <Box
       role="img"
-      aria-label={color ? `Detected color: ${label}` : label}
+      aria-label={color ? t('detectedColor', { color: label }) : label}
       aria-live="polite"
       sx={{ alignSelf: 'center', width: '100%', textAlign: 'center' }}
     >

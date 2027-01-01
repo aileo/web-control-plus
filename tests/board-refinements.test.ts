@@ -146,12 +146,10 @@ test('fresh instructions reserve nine cells, open help, and stay dismissed until
     [0, 0, 3, 3]
   );
   assert.ok(document.querySelector('[data-board-instructions]'));
-  await click(button('How to use this board'));
-  assert.match(
-    query(document, '[role="dialog"]').textContent,
-    /Connect your hub/
+  assert.equal(
+    query(document, '#board-more-help').getAttribute('href'),
+    './help/'
   );
-  await click(button('Close'));
   assert.equal(view.api.instructions, true);
   await click(
     button('Dismiss tile', query(document, '[data-board-instructions]'))

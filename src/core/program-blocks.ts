@@ -5,6 +5,21 @@ import { isCompatible } from './controls';
 import { CONSTS } from './clients/lego';
 import type { ProgramTarget } from './program-runtime';
 import palette, { boardTabColors } from '../theme/colors';
+import legoColors from './lego-colors';
+
+export const programLedColors = [
+  { label: 'red', hex: '#ff0000' },
+  { label: 'green', hex: '#00ff00' },
+  { label: 'blue', hex: '#0000ff' },
+  { label: 'yellow', hex: '#ffff00' },
+  { label: 'white', hex: '#ffffff' },
+  { label: 'pink', hex: legoColors[1].hex },
+  { label: 'purple', hex: legoColors[2].hex },
+  { label: 'lightBlue', hex: legoColors[4].hex },
+  { label: 'cyan', hex: legoColors[5].hex },
+  { label: 'orange', hex: legoColors[8].hex },
+  { label: 'black', hex: '#000000' },
+] as const;
 
 export const programTheme = Blockly.Theme.defineTheme('webControlPlus', {
   name: 'webControlPlus',
@@ -259,7 +274,48 @@ export function connectedProgramToolbox(
   };
 }
 
+export function programVariableFlyout(
+  workspace: Blockly.WorkspaceSvg
+): Blockly.utils.toolbox.FlyoutItemInfo[] {
+  return Blockly.Variables.flyoutCategory(workspace).flatMap((item) => {
+    if (item.kind === 'block' && 'type' in item) {
+      if (item.type === 'variables_set')
+        return [
+          {
+            ...item,
+            inputs: {
+              ...item.inputs,
+              VALUE: { shadow: { type: 'math_number', fields: { NUM: 0 } } },
+            },
+          },
+        ];
+      if (item.type === 'math_change')
+        return [item, { ...item, type: 'wcp_decrement' }];
+    }
+    return [item];
+  });
+}
+
 function defineBlocks(): void {
+  Blockly.Blocks.wcp_decrement = {
+    init() {
+      this.jsonInit({
+        message0: labels.decrement,
+        args0: [
+          {
+            type: 'field_variable',
+            name: 'VAR',
+            variable: Blockly.Msg.VARIABLES_DEFAULT_NAME,
+          },
+          { type: 'input_value', name: 'DELTA', check: 'Number' },
+        ],
+        previousStatement: null,
+        nextStatement: null,
+        style: 'variable_blocks',
+        tooltip: labels.decrementHint,
+      });
+    },
+  };
   Blockly.Blocks.wcp_motor = {
     init() {
       this.appendDummyInput()
@@ -292,13 +348,12 @@ function defineBlocks(): void {
         .appendField(labels.led)
         .appendField(new Blockly.FieldDropdown(dropdown('leds')), 'TARGET')
         .appendField(
-          new Blockly.FieldDropdown([
-            [labels.red, '#ff0000'],
-            [labels.green, '#00ff00'],
-            [labels.blue, '#0000ff'],
-            [labels.yellow, '#ffff00'],
-            [labels.white, '#ffffff'],
-          ]),
+          new Blockly.FieldDropdown(
+            programLedColors.map<Option>(({ label, hex }) => [
+              labels[label],
+              hex,
+            ])
+          ),
           'COLOR'
         );
       this.setPreviousStatement(true);

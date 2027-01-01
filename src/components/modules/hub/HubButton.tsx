@@ -3,9 +3,11 @@ import { Box, Button, Typography, type ButtonProps } from '@mui/material';
 import BatteryStd from '@mui/icons-material/BatteryStd';
 import tinycolor from 'tinycolor2';
 import type { HubInfo } from '../../../core/types';
+import { useI18n } from '../../../i18n';
 
 // Render a hub selector button with connection and color status.
 function HubButton({ hub, ...props }: ButtonProps & { hub: HubInfo }) {
+  const { t } = useI18n();
   const { type, color, online, system } = hub;
   return (
     <Button
@@ -33,8 +35,8 @@ function HubButton({ hub, ...props }: ButtonProps & { hub: HubInfo }) {
         component="span"
         aria-label={
           system?.batteryLevel != null
-            ? `Battery ${system.batteryLevel}%`
-            : 'Battery level unavailable'
+            ? `${t('battery')} ${system.batteryLevel}%`
+            : t('batteryUnavailable')
         }
         sx={{
           display: 'flex',

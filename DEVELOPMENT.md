@@ -77,6 +77,161 @@ Long strings, URLs, and comments may need manual wrapping.
 Tests allow long assertion strings and module fixtures, and sequential loops
 for ordered hardware interactions; the same strict TypeScript rules apply.
 
+The bilingual static help and about pages live in `public/help` and
+`public/about`; Vite copies them into `dist`. Keep both languages aligned and
+use relative links so the pages also work under the GitHub Pages subpath.
+Help has five pages per language: get started, board, programs, projects and
+parents. Each topic has its own directory `index.html`; the Vite guide plugin
+handles trailing slashes in dev/preview and returns 404 for missing guide
+paths instead of serving the app. `help-pages.test.ts` checks links and images;
+`help-routes.test.ts` checks both root and repository-subpath routing.
+
+### Help screenshots
+
+`dev/capture.html` renders real components/providers with typed, set-specific
+fake hardware from `capture-hardware.ts`. It is not a public demo and is not
+a Vite build entry. The entry refuses to run outside dev port 8001, before
+replacing the LEGO adapter. Never capture in the user's app on port 8000:
+use an isolated origin and a fresh browser context to protect saves and real
+Bluetooth sessions. `HELP_CAPTURE=true` selects a separate optimizer cache.
+
+With the normal Docker app already running, start a temporary capture service
+from PowerShell. Copy the returned container ID into the following commands:
+
+```powershell
+docker compose run --rm --no-deps -d -e LINT_FIX_WATCH=false -e HELP_CAPTURE=true -p 127.0.0.1:8001:8001 app npm exec vite -- --host 0.0.0.0 --port 8001 --strictPort
+docker exec <capture-container-id> npm install --prefix /tmp/wcp-help-capture --no-audit --no-fund playwright
+docker exec <capture-container-id> /tmp/wcp-help-capture/node_modules/.bin/playwright install --with-deps chromium
+docker exec <capture-container-id> node dev/capture-images.mjs
+docker exec <capture-container-id> node dev/capture-images.mjs --atomic
+docker stop <capture-container-id>
+```
+
+Playwright and Chromium are installed only in that disposable container,
+not the repository's package manifests or the production image. The script
+creates fresh contexts and checks readiness/errors. The default command
+captures optional 1280×960 context images. `--atomic` captures tightly padded
+buttons, fields, handles and Blockly blocks at double pixel density, including
+Motor → Wait → Stop assembly stages, sensor-event fields, named multi-hub light
+targets, save/open/import actions and disconnected controls. Settings use a
+narrow viewport so labels remain readable rather than capturing empty space.
+Both modes write localized PNGs in `public/help/images`.
+
+Atomic capture also writes `detail-manifest.json` with actual rendered labels
+and intrinsic image dimensions. `help-pages.test.ts` checks localized action
+sequences, standalone step numbers, dimensions and representative quoted
+labels. When a UI label changes, regenerate the images and update both guides;
+do not repaint screenshots or assume unused locale keys describe the UI.
+Inspect the crops and pages on desktop and narrow screens after capture.
+The real app's decorative board pattern can vary between reloads.
+
+Primary help uses independent number, title, image and text tiles for each step.
+Steps are transparent semantic groups, not large enclosing cards. Keep small
+UI crops bounded in compact white tiles without enlargement links. Use direct,
+short sentences for readers around eight, including capable younger readers;
+avoid childish slogans, parcel metaphors and instructions on reading the guide.
+Keep full-screen images and deeper explanations in always-visible tiles, and
+leave essential safety, optional-sensor and unsupported-hardware warnings visible.
+Use consistent English/French terms and distinguish a motor stop request, program
+disarming and a physical stop. Chooser/device labels render in the selected
+locale; quote the actual localized captions. Translate app-owned
+labels from stable identifiers through the locale provider, including new
+board/control/program names. Preserve user-entered and restored names.
+Keep raw error causes in state and use `useErrorMessage` when rendering them;
+use `localizableError` for application failures with parameters. Unknown external
+failures show a localized fallback while retaining diagnostic details.
+
+Program editor tests run a cloned, transient workspace through the normal
+runtime. Never save a draft to test it. The editor owns its run with an abort
+signal and token; Stop, close, unmount and existing hardware/project lifecycle
+cleanup cancel it. Lock Blockly with `setIsReadOnly` during the test and scope
+keyboard events to the focused test area without enabling board shortcuts.
+The LED dropdown keeps its original five RGB values and offers the complete
+eleven-color palette, including `#000000` for off. Sensor color codes and LED
+calibration remain unchanged. Enable Blockly sounds only when Web Audio is
+available, so non-audio environments do not fetch unused media.
+
+Program tiles use the same `tileSx` and layout gestures as controls. Their
+supported sizes are 1x1 and 2x2, with a 2x2 creation default. Use
+`useUpdateProgramLayout` for geometry changes, including while running;
+keep title/workspace editing through `useUpdateProgram` and its running
+guard. Render controls and programs together in spatial order for shadows.
+Keep project validation consistent with the shared program sizes.
+
+The Variables flyout gives new Define blocks an editable numeric shadow of 0,
+without changing saved values. It preserves Blockly's built-in increment block
+and adds
+`wcp_decrement` immediately beside it with the same variable and default
+amount of 1. The interpreter subtracts its DELTA from VAR, with the same
+numeric validation and cancellation as `math_change`. Keep both operations'
+serialized types and user-defined variable names stable across locales.
+
+The `help-site` body class scopes the responsive stud board in `public/guide.css`
+to all ten help pages, not About or the app. One container-derived stud unit
+controls the background, tile widths and row heights; never use `100vw` for it.
+Use four columns below 768px, six at 768–1023px and eight from 1024px.
+Board caps of 32rem, 48rem and 64rem preserve the 8rem maximum cell size.
+No tile may be wider than its active grid. Use only these width-by-height stud pairs:
+1x1, 1x2, 2x1, 1x3, 3x1, 4x1, 1x4, 6x1, 1x6, 8x1, 1x8,
+2x2, 2x3, 3x2, 2x4, 4x2, 2x6, 6x2 and 4x4.
+`data-size`, `data-tablet-size` and `data-wide-size` select phone, tablet and
+desktop shapes. This is not a physical LEGO scale. `help/images/stud.svg`
+repeats at the shared stud pitch with a centered 5/8-cell outer diameter.
+Keep whole instructions together. Choose the smallest readable fitting shape,
+including compact one-row tiles for brief content; retain larger allowed
+shapes for longer passages. Do not split by fixed character budgets or add runtime
+fitting scripts, clipping or tiny type.
+Display double-density atomic captures at their original UI size using the
+static `--image-width` property, rather than filling a large image tile.
+Keep steps and reference grids contiguous: avoid unused full stud rows.
+Topic links use aligned title/description columns alongside numbered badges;
+their heading occupies its own row and all four links have equal sizes.
+Reference headings include small, localized graphics from the actual control
+captures; these decorative cues supplement the text without adding prose.
+All content, including reference sections, notes and legal text, uses allowed tiles.
+Transparent structural groups and whole-stud spacing preserve vertical phase.
+Keep the header outside the board. Check actual rendered dimensions, alignment,
+text fitting at desktop, tablet and phone widths; markup
+tests alone cannot verify geometry. Preserve readable contrast, focus outlines,
+opaque flat surfaces and app-like raised edges, including number tiles.
+No tile color gradients, dragging, animation or official logos.
+Do not repeat the H1 in an eyebrow tile. Center short titles, labels and prompts
+with explicit `tile-center`/`wide-center` utilities; keep longer explanations,
+warnings and legal text left-aligned. The `tile-copy` span preserves inline
+links and emphasis when a text tile is centered.
+Text tiles have generous padding; page titles use tighter padding to fit
+larger type without enlarging their tiles. Screenshots use neutral
+`image-frame` containers, with alt text and captions but no enlargement links
+or badges. Page titles use the largest, heaviest white type on dark blue;
+section titles use medium type on medium blue, and step titles use smaller,
+lighter type on pale blue. Images use white tiles, links yellow and warnings red,
+on light-grey baseplates. Number the five chapters consistently in headings,
+navigation and home-page links. Do not use `details` or `summary` in Help:
+reference titles and their content share always-visible tiles. Keep meaningful
+subheadings and use sentence-preserving continuations only when a passage cannot
+fit a permitted tile.
+Explicit step placement and scoped paint layers make left/top tiles paint
+before their right/bottom neighbors. Preserve semantic DOM order; do not sort
+only by starting row, which misorders a tall right-hand icon image and the
+left-hand instruction below its heading. Verify actual shared-edge neighbors
+and rendered shadows.
+Only genuinely long passages that exceed a phone 4x4 tile use sentence/clause
+continuations. Each continuation remains an always-visible titled tile, with
+a small sequence suffix where needed. Transparent `info-group` grids organize
+these tiles without creating another physical tile.
+
+Every help page must include the same localized LEGO brand/IP disclaimer in
+its visible footer. Maintain both languages and all five topics together.
+Acknowledge trademark/IP ownership and independent, unaffiliated status without
+implying LEGO sponsorship, authorization, endorsement or certified set support.
+The project license does not grant rights to LEGO intellectual property.
+
+Fixtures reproduce inventory shapes, not physical calibration or verified
+Bluetooth interoperability. Train motor A, vehicle motors A/B and sensor C
+are illustrative assignments. The sensor is explicitly an extra device on
+an extra compatible hub; 42239's newer integrated hub is a compatibility note,
+not a simulated supported scene. Use only our app UI, not LEGO artwork.
+
 The complete workspace is bind-mounted, so tests and configuration changes are
 available in the container without copying files. From PowerShell:
 
@@ -464,13 +619,12 @@ coordinates at fixed 50% HSL lightness. Its gray-bottom plane is independent
 of output brightness; two native ranges provide keyboard/assistive input.
 Previews contain only decorative elements, not live form controls.
 
-`InstructionStep.tsx` shares the numbered pastel presentation between the
-compact instruction tile and `BoardHelp.tsx`. The latter contains only inert
-guide content/keycaps. BoardInstructions keeps dialog navigation and live
-hub-shortcut ownership. The guide offers Close only; dismissal and the remembered
-visibility preference belong to the instruction tile, not its modal.
-The larger guide also opens from the footer and restores the actual opener
-through its return-focus id. `HubButton.tsx` shares header/shortcut presentation;
+`InstructionStep.tsx` supplies the compact instruction tile's numbered pastel
+presentation. BoardInstructions keeps live hub-shortcut ownership, dismissal
+and the remembered visibility preference. Its More help link and the footer
+Help/About links select the current language and open standalone static pages
+in a new tab with `noopener noreferrer` and a translated new-tab label.
+The obsolete help modal is removed. `HubButton.tsx` shares header/shortcut presentation;
 the shortcut remains open-only and never owns a second hub popover.
 Examples cannot actuate devices, and the existing dialog shortcut guard stays
 in effect.
