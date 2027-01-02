@@ -165,6 +165,10 @@ and adds
 amount of 1. The interpreter subtracts its DELTA from VAR, with the same
 numeric validation and cancellation as `math_change`. Keep both operations'
 serialized types and user-defined variable names stable across locales.
+The Flow toolbox supplies a `controls_if` block with an else branch before the
+plain if block. Variable deletion must recheck all workspace uses, including
+disabled blocks, and preserve the blocks both from the removal dialog and from
+Blockly's variable dropdown.
 
 The `help-site` body class scopes the responsive stud board in `public/guide.css`
 to all ten help pages, not About or the app. One container-derived stud unit

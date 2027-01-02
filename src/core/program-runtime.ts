@@ -14,6 +14,10 @@ const disabled = (block: Block) =>
   Boolean(block.disabledReasons?.length);
 
 export type ProgramTarget = { uuid: string; port: string };
+export type ProgramTrace = {
+  kind: 'condition' | 'event' | 'variable' | 'sensor' | 'action';
+  data: Record<string, string | number | boolean>;
+};
 export type ProgramTelemetry = {
   color?: number[];
   distance?: number[];
@@ -28,6 +32,7 @@ export type ProgramTelemetry = {
   keyboard?: number[];
 };
 export type ProgramHost = {
+  trace?: (entry: ProgramTrace) => void;
   motor: (
     target: ProgramTarget,
     speed: number,
@@ -40,7 +45,7 @@ export type ProgramHost = {
   ) => Promise<void>;
   sensor: (
     target: ProgramTarget,
-    kind: 'distance' | 'tilt',
+    kind: 'distance' | 'tilt' | 'color',
     axis: number,
     signal?: AbortSignal
   ) => Promise<number>;
@@ -113,6 +118,7 @@ export function programReferences(
         'wcp_led',
         'wcp_distance',
         'wcp_tilt',
+        'wcp_color',
         'wcp_when_color',
         'wcp_when_distance',
         'wcp_when_tilt',
@@ -170,6 +176,9 @@ export async function runProgram(
   check(signal);
   programReferences(workspace);
   const variables = new Map<string, number | boolean>();
+  const variableNames = new Map<string, string>();
+  const trace = (kind: ProgramTrace['kind'], data: ProgramTrace['data']) =>
+    host.trace?.({ kind, data });
   if (workspace.variables !== undefined) {
     if (!Array.isArray(workspace.variables))
       throw new Error('Invalid program variables');
@@ -182,6 +191,12 @@ export async function runProgram(
       )
         throw new Error('Invalid program variable');
       variables.set(variable.id, 0);
+      const name =
+        'name' in variable && typeof variable.name === 'string'
+          ? variable.name
+          : variable.id;
+      variableNames.set(variable.id, name);
+      trace('variable', { name, value: 0, initial: true });
     });
   }
   const variableId = (block: Block): string => {
@@ -195,6 +210,22 @@ export async function runProgram(
     )
       throw new Error('Program variable is unavailable');
     return field.id;
+  };
+  // Extra trace details so logs can name what a number stands for.
+  const typeOf = (block: Block | undefined): string | undefined => {
+    if (block?.type === 'wcp_color' || block?.type === 'wcp_color_value')
+      return 'color';
+    if (block?.type === 'wcp_distance') return 'distance';
+    if (block?.type === 'wcp_tilt') return 'tilt';
+    return undefined;
+  };
+  const operandHints = (side: 'left' | 'right', block: Block | undefined) => {
+    const hints: ProgramTrace['data'] = {};
+    const type = typeOf(block);
+    if (type) hints[`${side}Type`] = type;
+    if (block?.type === 'variables_get')
+      hints[`${side}Name`] = variableNames.get(variableId(block))!;
+    return hints;
   };
   const numeric = (value: unknown): number => {
     if (typeof value !== 'number' || !Number.isFinite(value))
@@ -243,31 +274,61 @@ export async function runProgram(
       case 'logic_compare': {
         const left = await value(input(block, 'A'), current);
         const right = await value(input(block, 'B'), current);
+        let result: boolean;
         switch (block.fields?.OP) {
           case 'EQ':
-            return left === right;
+            result = left === right;
+            break;
           case 'NEQ':
-            return left !== right;
+            result = left !== right;
+            break;
           case 'LT':
-            return numeric(left) < numeric(right);
+            result = numeric(left) < numeric(right);
+            break;
           case 'LTE':
-            return numeric(left) <= numeric(right);
+            result = numeric(left) <= numeric(right);
+            break;
           case 'GT':
-            return numeric(left) > numeric(right);
+            result = numeric(left) > numeric(right);
+            break;
           case 'GTE':
-            return numeric(left) >= numeric(right);
+            result = numeric(left) >= numeric(right);
+            break;
           default:
             throw new Error('Unsupported comparison');
         }
+        trace('condition', {
+          operator: String(block.fields?.OP),
+          left,
+          right,
+          result,
+          ...operandHints('left', input(block, 'A')),
+          ...operandHints('right', input(block, 'B')),
+        });
+        return result;
+      }
+      case 'wcp_color_value': {
+        const raw = block.fields?.VALUE;
+        if (
+          (typeof raw !== 'number' &&
+            (typeof raw !== 'string' || !raw.trim())) ||
+          ![0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 255].includes(Number(raw))
+        )
+          throw new Error('Invalid program color');
+        return Number(raw);
       }
       case 'wcp_distance':
       case 'wcp_tilt':
-        return host.sensor(
-          target(block.fields?.TARGET),
-          block.type === 'wcp_distance' ? 'distance' : 'tilt',
-          Number(block.fields?.AXIS ?? 0),
-          current
-        );
+      case 'wcp_color': {
+        let kind: 'distance' | 'tilt' | 'color' = 'tilt';
+        if (block.type === 'wcp_distance') kind = 'distance';
+        if (block.type === 'wcp_color') kind = 'color';
+        const device = target(block.fields?.TARGET);
+        const axis = Number(block.fields?.AXIS ?? 0);
+        const reading = await host.sensor(device, kind, axis, current);
+        trace('sensor', { ...device, sensor: kind, axis, value: reading });
+        return reading;
+      }
       default:
         throw new Error(`Unsupported value block: ${block.type}`);
     }
@@ -287,7 +348,14 @@ export async function runProgram(
         case 'variables_set': {
           const next = await value(input(block, 'VALUE'), current);
           check(current);
-          variables.set(variableId(block), next);
+          const id = variableId(block);
+          variables.set(id, next);
+          const type = typeOf(input(block, 'VALUE'));
+          trace('variable', {
+            name: variableNames.get(id) ?? id,
+            value: next,
+            ...(type ? { type } : {}),
+          });
           break;
         }
         case 'math_change':
@@ -302,23 +370,55 @@ export async function runProgram(
                 (block.type === 'wcp_decrement' ? -delta : delta)
             )
           );
+          trace('variable', {
+            name: variableNames.get(id) ?? id,
+            value: variables.get(id)!,
+          });
           break;
         }
-        case 'wcp_motor':
-          await host.motor(
-            target(block.fields?.TARGET),
-            numeric(await value(input(block, 'SPEED'), current)),
-            current
-          );
+        case 'wcp_motor': {
+          const device = target(block.fields?.TARGET);
+          const speed = numeric(await value(input(block, 'SPEED'), current));
+          trace('action', {
+            action: 'motor',
+            ...device,
+            value: speed,
+            status: 'requested',
+          });
+          await host.motor(device, speed, current);
+          trace('action', {
+            action: 'motor',
+            ...device,
+            value: speed,
+            status: 'completed',
+          });
           break;
-        case 'wcp_stop':
-          await host.motor(target(block.fields?.TARGET), 0, current);
+        }
+        case 'wcp_stop': {
+          const device = target(block.fields?.TARGET);
+          trace('action', { action: 'stop', ...device, status: 'requested' });
+          await host.motor(device, 0, current);
+          trace('action', { action: 'stop', ...device, status: 'completed' });
           break;
+        }
         case 'wcp_led': {
           const color = block.fields?.COLOR;
           if (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))
             throw new Error('Invalid program color');
-          await host.led(target(block.fields?.TARGET), color, current);
+          const device = target(block.fields?.TARGET);
+          trace('action', {
+            action: 'light',
+            ...device,
+            value: color,
+            status: 'requested',
+          });
+          await host.led(device, color, current);
+          trace('action', {
+            action: 'light',
+            ...device,
+            value: color,
+            status: 'completed',
+          });
           break;
         }
         case 'wcp_wait': {
@@ -327,13 +427,24 @@ export async function runProgram(
           );
           if (seconds < 0 || seconds > 3600)
             throw new Error('Wait must be between 0 and 3600 seconds');
+          trace('action', {
+            action: 'wait',
+            value: seconds,
+            status: 'requested',
+          });
           await delay(seconds * 1000, current);
+          trace('action', {
+            action: 'wait',
+            value: seconds,
+            status: 'completed',
+          });
           break;
         }
         case 'controls_repeat_ext': {
           const count = numeric(await value(input(block, 'TIMES'), current));
           if (!Number.isInteger(count) || count < 0 || count > 10000)
             throw new Error('Invalid repeat count');
+          trace('condition', { count });
           for (let i = 0; i < count; i += 1) {
             await execute(input(block, 'DO'), current);
             await delay(0, current);
@@ -352,13 +463,18 @@ export async function runProgram(
             throw new Error('Program has a missing condition');
           let selected = false;
           for (let i = 0; input(block, `IF${i}`); i += 1) {
-            if (await value(input(block, `IF${i}`), current)) {
+            const result = await value(input(block, `IF${i}`), current);
+            trace('condition', { branch: i, result });
+            if (result) {
               await execute(input(block, `DO${i}`), current);
               selected = true;
               break;
             }
           }
-          if (!selected) await execute(input(block, 'ELSE'), current);
+          if (!selected && input(block, 'ELSE')) {
+            trace('condition', { else: true });
+            await execute(input(block, 'ELSE'), current);
+          }
           break;
         }
         default:
@@ -435,6 +551,11 @@ export async function runProgram(
         : Number(eventRoot.fields?.VALUE);
       const rawThreshold = eventRoot.fields?.VALUE;
       const operator = eventRoot.fields?.OP ?? 'EQ';
+      const rawDuration =
+        eventRoot.fields?.DURATION === undefined
+          ? 0
+          : eventRoot.fields.DURATION;
+      const duration = Number(rawDuration);
       if (
         !Number.isFinite(threshold) ||
         (!['rotation', 'attach', 'detach', 'keyboard'].includes(kind) &&
@@ -446,13 +567,29 @@ export async function runProgram(
         !Number.isInteger(axis) ||
         axis < 0 ||
         axis > 2 ||
+        (kind === 'color' &&
+          ((typeof rawDuration !== 'number' &&
+            (typeof rawDuration !== 'string' || !rawDuration.trim())) ||
+            !Number.isInteger(duration) ||
+            duration < 0 ||
+            duration > 2147483647)) ||
         !['EQ', 'LT', 'LTE', 'GT', 'GTE'].includes(String(operator))
       )
         throw new Error('Invalid event condition');
       let matched = false;
       let previousRotation: number | undefined;
+      let previousSample: number | undefined;
       let queued = 0;
+      let colorTimer: ReturnType<typeof setTimeout> | undefined;
       const running = new Set<AbortController>();
+      const traceEvent = (data: ProgramTrace['data']) =>
+        trace('event', {
+          event: kind,
+          source: String(
+            eventRoot.fields?.TARGET ?? eventRoot.fields?.KEY ?? ''
+          ),
+          ...data,
+        });
       const launch = () => {
         const controller = new AbortController();
         running.add(controller);
@@ -469,10 +606,51 @@ export async function runProgram(
             }
           });
       };
+      const trigger = () => {
+        if (combined.aborted) return;
+        traceEvent({ status: 'triggered', policy: String(policy) });
+        if (running.size) {
+          if (policy === 'IGNORE') {
+            traceEvent({ status: 'ignored' });
+            return;
+          }
+          if (policy === 'QUEUE') {
+            if (queued >= 32) fail(new Error('Event queue is full'));
+            else {
+              queued += 1;
+              traceEvent({ status: 'queued', count: queued });
+            }
+            return;
+          }
+          if (policy === 'PARALLEL' && running.size >= 4) {
+            fail(new Error('Too many concurrent event handlers'));
+            return;
+          }
+          if (policy === 'RESTART') {
+            if (running.size >= 32) {
+              fail(new Error('Too many cancelled event handlers are pending'));
+              return;
+            }
+            running.forEach((controller) => controller.abort());
+            traceEvent({ status: 'restarted' });
+          }
+        }
+        launch();
+      };
       const listener = (reading: ProgramTelemetry) => {
         if (combined.aborted) return;
         const sample = reading[kind]?.[kind === 'tilt' ? axis : 0];
         if (typeof sample !== 'number' || !Number.isFinite(sample)) return;
+        if (sample !== previousSample) {
+          previousSample = sample;
+          traceEvent({
+            status: 'reading',
+            value: sample,
+            threshold,
+            operator: String(operator),
+            axis,
+          });
+        }
         let triggered: boolean;
         if (kind === 'attach' || kind === 'detach' || kind === 'keyboard') {
           triggered = sample === 1;
@@ -499,31 +677,36 @@ export async function runProgram(
               now = sample >= threshold;
           }
           triggered = now && !matched;
+          if (now !== matched)
+            traceEvent({
+              status: now ? 'matched' : 'unmatched',
+              value: sample,
+            });
           matched = now;
-        }
-        if (!triggered) return;
-        if (running.size) {
-          if (policy === 'IGNORE') return;
-          if (policy === 'QUEUE') {
-            if (queued >= 32) fail(new Error('Event queue is full'));
-            else queued += 1;
-            return;
-          }
-          if (policy === 'PARALLEL' && running.size >= 4) {
-            fail(new Error('Too many concurrent event handlers'));
-            return;
-          }
-          if (policy === 'RESTART') {
-            if (running.size >= 32) {
-              fail(new Error('Too many cancelled event handlers are pending'));
-              return;
+          if (kind === 'color' && duration > 0) {
+            if (!now) {
+              if (colorTimer !== undefined)
+                traceEvent({ status: 'cancelled', duration });
+              clearTimeout(colorTimer);
+              colorTimer = undefined;
+            } else if (triggered) {
+              traceEvent({ status: 'waiting', duration });
+              colorTimer = setTimeout(() => {
+                colorTimer = undefined;
+                trigger();
+              }, duration);
             }
-            running.forEach((controller) => controller.abort());
+            return;
           }
         }
-        launch();
+        if (triggered) trigger();
       };
-      let unwatch: () => void;
+      let unwatch = () => {};
+      cleanups.push(() => {
+        clearTimeout(colorTimer);
+        unwatch();
+        running.forEach((controller) => controller.abort());
+      });
       if (kind === 'keyboard') {
         const key = eventRoot.fields?.KEY;
         if (
@@ -541,10 +724,6 @@ export async function runProgram(
         if (!host.watch) throw new Error('Program events are unavailable');
         unwatch = host.watch(target(eventRoot.fields?.TARGET), listener);
       }
-      cleanups.push(() => {
-        unwatch();
-        running.forEach((controller) => controller.abort());
-      });
     }
     const startup = (async () => {
       for (const root of allRoots) {

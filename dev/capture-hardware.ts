@@ -116,7 +116,7 @@ export function installCaptureHardware(scene: string, french: boolean) {
   ]);
   let hubs = [train];
   if (scene === 'multi') hubs = [lower, upper];
-  if (scene === 'sensor') hubs = [train, sensor];
+  if (scene === 'sensor' || scene === 'extras') hubs = [train, sensor];
   if (scene === 'board') hubs = [vehicle];
   const queue = [...hubs];
   lego.add = async () => {

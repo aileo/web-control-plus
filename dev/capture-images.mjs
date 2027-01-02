@@ -209,9 +209,13 @@ async function captureAtomic(browser) {
         })
       );
       await crop('add-program', button('addProgram'));
+      const mission = lang === 'fr' ? 'Ma mission' : 'My mission';
       await crop(
         'program-gear',
-        page.locator('[data-program-id] button').first()
+        page.getByRole('button', {
+          name: text('settingsFor', { name: mission }),
+          exact: true,
+        })
       );
       await crop('run', button('programRun'));
       await button('programRun').click();
@@ -359,6 +363,53 @@ async function captureAtomic(browser) {
           .locator('.blocklyBlockCanvas .blocklyText')
           .filter({ hasText: lang === 'fr' ? /^Bleu/ : /^Blue/ })
           .first()
+      );
+
+      for (const [name, stage] of [
+        ['color-event', ''],
+        ['if-else', 'else'],
+      ]) {
+        await open('extras', 'program', stage);
+        await crop(
+          name,
+          page.locator('.blocklyBlockCanvas > .blocklyDraggable').first()
+        );
+      }
+      await page
+        .locator('.blocklyToolboxCategory', {
+          hasText: labels.programVariables,
+        })
+        .click();
+      await page
+        .locator('.blocklyFlyoutButton', {
+          hasText: labels.programRemoveVariable,
+        })
+        .click();
+      await crop(
+        'remove-variable',
+        page.getByRole('dialog', { name: labels.programRemoveVariable })
+      );
+
+      await open('extras');
+      await button('programRun').click();
+      await button('programStop').waitFor();
+      await page.evaluate(() => window.captureColor(9));
+      await page.waitForTimeout(900);
+      await page.evaluate(() => window.captureColor(3));
+      await page.waitForTimeout(300);
+      await button('programStop').click();
+      const logButton = page.getByRole('button', {
+        name: text('programLogFor', { name: mission }),
+        exact: true,
+      });
+      await crop('log-button', logButton);
+      await logButton.click();
+      const log = page.getByRole('dialog');
+      await log.getByText(labels.programStoryStop).waitFor();
+      await crop('log-story', log);
+      await crop(
+        'log-details',
+        log.getByText(labels.programLogDetails, { exact: true }).locator('..')
       );
 
       await open();

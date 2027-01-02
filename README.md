@@ -119,14 +119,21 @@ The centered green play button starts the program and becomes a red stop button
 while running. Referenced hubs appear at the bottom of the tile; disconnected
 hubs remain listed with an offline indicator.
 Actions can set motor speed, stop a motor, or set a hub light color; sensor
-blocks read distance or an X, Y, or Z tilt angle. Choose a hub and port on each
-block. Combine them with repeat, while running, if/else, comparisons, and wait
-blocks, variables, and arithmetic. Variables reset when a tile is restarted.
+blocks read color, distance or an X, Y, or Z tilt angle. Choose a hub and port
+on each sensor block. Compare a color reading with the named-color block: its
+dropdown displays localized names while both blocks use stable numeric color
+codes. **No color** is distinct from black. Combine them with repeat, while
+running, if/else, comparisons, and wait blocks, variables, and arithmetic.
+Variables reset when a tile is restarted.
+The Flow category offers both if/else and if blocks. To remove an unused
+variable, choose **Remove variable** in the Variables category. A variable
+cannot be removed while any block uses it, even if the block is disabled.
 Action, sensor, event and timing blocks include pictograms alongside their labels.
 The toolbox uses fixed group headings and icon-labeled categories, so no groups
 need expanding before choosing blocks.
-Only blocks supported by currently connected hubs and devices appear in the
-toolbox; it updates as hardware connects or disconnects without clearing edits.
+Hardware-specific blocks appear only for currently connected compatible hubs
+and devices; the toolbox updates as hardware connects or disconnects without
+clearing edits.
 Existing blocks referencing offline hardware remain in the program.
 Wait accepts 0–3600 seconds; repeat accepts whole counts up to 10,000.
 Sensor blocks wait briefly for a reading and report an error if none arrives.
@@ -146,6 +153,22 @@ readings refresh approximately once a second. Choose **Run** to arm a tile;
 its startup blocks run once while event listeners remain active until stopped.
 Already-matching conditions fire when armed and fire again after they stop
 matching and then match again. Attachment and rotation events fire on changes.
+Color events optionally require continuous detection for a minimum duration in
+milliseconds (0–2,147,483,647); zero, the default for new and existing events,
+fires immediately. A different color resets the timer. The event fires when the
+duration expires even if no new reading arrives.
+
+Open a program tile's **Execution log** to see what the program did, in simple
+sentences: hub ports, color names with a dot, comparisons answered Yes or No,
+and errors highlighted. Repeated lines are shown once with "×N", and a
+flickering sensor becomes a single "switches between" line. Turn on **Details**
+for the technical entries: conditions, variable values, sensor readings, actions
+and events. Editor test runs are marked
+separately. The log keeps the latest 500 entries per program in memory across
+runs; older entries are discarded. Repeated identical event-sensor readings
+are omitted, but explicit sensor-block reads are recorded. Clear a log from
+its panel. Logs are not saved with projects and are cleared on page reload or
+when another project is opened.
 
 Each listener chooses how to handle events arriving while its handler is
 running: ignore them, queue them, run in parallel, or restart the handler.
@@ -170,18 +193,18 @@ their Blockly blocks; downloads and imports include them.
 
 ## Controls and settings
 
-| Control | What it does |
-| --- | --- |
-| Motor slider | Set speed from -100% to +100%. Speed stays set by default; enable **Reset to zero on release** for momentary operation. **Reverse rotation** reverses this slider's motor direction without moving its scale. |
-| Motor arrows | Green direction buttons and a center Stop. Set **Speed (%)** from 1 to 100. **Stop on release** is on by default; turn it off to keep running until Stop or another direction. Stop is gray but usable in hold mode, red in keep-running mode. |
-| Stop | Stop the motor assigned to this tile, including when another tile controls it. |
-| Distance | One arc lights up, from the smallest nearby to the largest far away. Choose **Progressive** (default) or **Linear** spacing. |
-| Color | Show a recognized color and its name. **Color stability** can filter brief changes: Immediate, Stable (150 ms), or Very stable (400 ms). This is not hardware sensitivity. |
-| Tilt | Watch roll and pitch; choose their axes and reverse either direction. |
-| Brightness | Set a light from 0% to 100%, using the motor slider's tile sizes. |
-| On/Off | Turn a light on or off with a 1x1 toggle and optional action keys. |
-| Color palette | Pick a rounded preset swatch on a 1x1, 1x2, 2x1, or 2x2 tile. |
-| Custom color | Choose RGB hue and saturation on an inline gradient, in the same four color-tile sizes. |
+| Control       | What it does                                                                                                                                                                                                                                   |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Motor slider  | Set speed from -100% to +100%. Speed stays set by default; enable **Reset to zero on release** for momentary operation. **Reverse rotation** reverses this slider's motor direction without moving its scale.                                  |
+| Motor arrows  | Green direction buttons and a center Stop. Set **Speed (%)** from 1 to 100. **Stop on release** is on by default; turn it off to keep running until Stop or another direction. Stop is gray but usable in hold mode, red in keep-running mode. |
+| Stop          | Stop the motor assigned to this tile, including when another tile controls it.                                                                                                                                                                 |
+| Distance      | One arc lights up, from the smallest nearby to the largest far away. Choose **Progressive** (default) or **Linear** spacing.                                                                                                                   |
+| Color         | Show a recognized color and its name. **Color stability** can filter brief changes: Immediate, Stable (150 ms), or Very stable (400 ms). This is not hardware sensitivity.                                                                     |
+| Tilt          | Watch roll and pitch; choose their axes and reverse either direction.                                                                                                                                                                          |
+| Brightness    | Set a light from 0% to 100%, using the motor slider's tile sizes.                                                                                                                                                                              |
+| On/Off        | Turn a light on or off with a 1x1 toggle and optional action keys.                                                                                                                                                                             |
+| Color palette | Pick a rounded preset swatch on a 1x1, 1x2, 2x1, or 2x2 tile.                                                                                                                                                                                  |
+| Custom color  | Choose RGB hue and saturation on an inline gradient, in the same four color-tile sizes.                                                                                                                                                        |
 
 Slider input supports mouse, touch, and keyboard. Arrow keys adjust the speed;
 Home and End select -100% and +100%. Positive speed is at the top or right;
@@ -242,13 +265,13 @@ The custom picker runs through rainbow hues from left to right, with full
 saturation at the top and neutral gray at the bottom. Brightness is separate.
 Tab to its Hue and Saturation inputs for native keyboard adjustment.
 
-| Device | Available inputs |
-| --- | --- |
-| Hub light | RGB color, brightness, On/Off |
-| Color & distance | Preset colors and On/Off; no brightness control, unavailable on WeDo |
-| Light accessory | Brightness and On/Off |
-| Technic color/distance sensor lights | Brightness and On/Off, all segments together |
-| 3x3 light matrix | Preset colors, brightness in 10% steps, On/Off, all pixels together |
+| Device                               | Available inputs                                                     |
+| ------------------------------------ | -------------------------------------------------------------------- |
+| Hub light                            | RGB color, brightness, On/Off                                        |
+| Color & distance                     | Preset colors and On/Off; no brightness control, unavailable on WeDo |
+| Light accessory                      | Brightness and On/Off                                                |
+| Technic color/distance sensor lights | Brightness and On/Off, all segments together                         |
+| 3x3 light matrix                     | Preset colors, brightness in 10% steps, On/Off, all pixels together  |
 
 Changing a hub light's color also recolors that hub's menu and tiles.
 The UI keeps this hue when the physical light is dimmed or off.

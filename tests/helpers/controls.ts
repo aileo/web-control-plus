@@ -84,6 +84,7 @@ type SourceModules = {
   'core/project-export': typeof import('../../src/core/project-export.ts');
   'core/project-import': typeof import('../../src/core/project-import.ts');
   'core/program-blocks': typeof import('../../src/core/program-blocks.ts');
+  'core/program-log-story': typeof import('../../src/core/program-log-story.ts');
   'core/program': typeof import('../../src/core/program.ts');
   'utils/deviceTypes': typeof import('../../src/utils/device-types/index.ts');
   'utils/error-message': typeof import('../../src/utils/error-message.ts');
@@ -461,6 +462,8 @@ export async function mount(
       stopAll: controls.useStopAll(),
       programs: controls.usePrograms(),
       programStates: controls.useProgramStates(),
+      programLogs: controls.useProgramLogs(),
+      clearProgramLog: controls.useClearProgramLog(),
       addProgram: controls.useAddProgram(),
       updateProgram: controls.useUpdateProgram(),
       updateProgramLayout: controls.useUpdateProgramLayout(),

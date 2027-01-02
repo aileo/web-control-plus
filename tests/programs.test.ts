@@ -14,7 +14,12 @@ import {
   key,
   pointer,
 } from './helpers/controls.ts';
-import { programReferences, runProgram } from '../src/core/program-runtime.ts';
+import {
+  programReferences,
+  runProgram,
+  type ProgramHost,
+  type ProgramTrace,
+} from '../src/core/program-runtime.ts';
 
 const target = (uuid: string, port: string) => JSON.stringify([uuid, port]);
 const number = (value: number) => ({
@@ -340,6 +345,189 @@ test('mixed tiles share shadows and spatial order; compact status stays accessib
   );
 });
 
+test('flow toolbox offers if/else before if and both branches survive serialization', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  fakeHub('one');
+  await act(() => view.api.addHub());
+  await act(() => {
+    view.api.addProgram();
+  });
+  await click(button('Settings for Program'));
+  const { Blockly } = loadSource('core/program-blocks');
+  const editor = Blockly.getMainWorkspace();
+  assert.ok(editor instanceof Blockly.WorkspaceSvg);
+  const flow = [...document.querySelectorAll('.blocklyToolboxCategory')].find(
+    (category) => category.textContent === 'Flow'
+  );
+  assert.ok(flow);
+  await clickToolbox(flow);
+  const flyout = editor.getToolbox()?.getFlyout();
+  assert.ok(flyout);
+  const conditions = flyout
+    .getWorkspace()
+    .getTopBlocks(false)
+    .filter((block) => block.type === 'controls_if');
+  assert.equal(conditions.length, 2);
+  assert.ok(conditions[0].getInput('ELSE'));
+  assert.equal(conditions[1].getInput('ELSE'), null);
+  const code = workspace({
+    type: 'controls_if',
+    extraState: { hasElse: true },
+    inputs: {
+      IF0: { block: { type: 'logic_boolean', fields: { BOOL: 'TRUE' } } },
+      DO0: { block: motor('one', 20) },
+      ELSE: { block: motor('one', 30) },
+    },
+  });
+  await act(() => Blockly.serialization.workspaces.load(code, editor));
+  const saved = Blockly.serialization.workspaces.save(editor);
+  assert.ok(editor.getTopBlocks(false)[0].getInput('ELSE'));
+  const speeds: number[] = [];
+  const operations: ProgramHost = {
+    motor: async (_target, speed) => {
+      speeds.push(speed);
+    },
+    led: async () => {},
+    sensor: async () => 0,
+  };
+  await runProgram(saved, operations, new AbortController().signal);
+  const condition = editor.getTopBlocks(false)[0].getInputTargetBlock('IF0');
+  assert.ok(condition);
+  await act(() => condition.setFieldValue('FALSE', 'BOOL'));
+  await runProgram(
+    Blockly.serialization.workspaces.save(editor),
+    operations,
+    new AbortController().signal
+  );
+  assert.deepEqual(speeds, [20, 30]);
+});
+
+test('variable removal protects every reference and supports undo', async () => {
+  const { Blockly, configureProgramBlocks, removeUnusedProgramVariable } =
+    loadSource('core/program-blocks');
+  configureProgramBlocks(new Map(), new Map(), {
+    decrement: 'decrease %1 by %2',
+    decrementHint: '',
+    variableInUse: 'Variable is in use',
+    variableReadOnly: 'Workspace is read only',
+    variableMissing: 'Variable is missing',
+  });
+  const editor = new Blockly.Workspace();
+  try {
+    const variable = editor.getVariableMap().createVariable('Score');
+    const id = variable.getId();
+    for (const type of [
+      'variables_get',
+      'variables_set',
+      'math_change',
+      'wcp_decrement',
+    ]) {
+      const block = editor.newBlock(type);
+      block.setFieldValue(id, 'VAR');
+      block.setDisabledReason(true, 'test');
+      assert.equal(removeUnusedProgramVariable(editor, id), 'used', type);
+      assert.equal(editor.getBlockById(block.id), block);
+      block.dispose();
+    }
+    const parent = editor.newBlock('variables_set');
+    const child = editor.newBlock('variables_get');
+    child.setFieldValue(id, 'VAR');
+    const connection = parent.getInput('VALUE')?.connection;
+    assert.ok(connection && child.outputConnection);
+    connection.connect(child.outputConnection);
+    assert.equal(removeUnusedProgramVariable(editor, id), 'used');
+    parent.dispose();
+    await pause(0);
+    editor.clearUndo();
+    assert.equal(removeUnusedProgramVariable(editor, id), 'deleted');
+    await pause(0);
+    assert.equal(editor.getVariableMap().getVariableById(id), null);
+    editor.undo(false);
+    assert.ok(editor.getVariableMap().getVariableById(id));
+    editor.undo(true);
+    assert.equal(editor.getVariableMap().getVariableById(id), null);
+    assert.equal(removeUnusedProgramVariable(editor, id), 'missing');
+  } finally {
+    editor.dispose();
+  }
+});
+
+test('variable dropdown and removal dialog preserve used blocks', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  await act(() => {
+    view.api.addProgram();
+  });
+  await click(button('Settings for Program'));
+  const { Blockly } = loadSource('core/program-blocks');
+  const editor = Blockly.getMainWorkspace();
+  assert.ok(editor instanceof Blockly.WorkspaceSvg);
+  const used = editor.getVariableMap().createVariable('Used');
+  const unused = editor.getVariableMap().createVariable('Unused');
+  const block = editor.newBlock('variables_get');
+  block.setFieldValue(used.getId(), 'VAR');
+  const alert = t.mock.method(Blockly.dialog, 'alert', () => {});
+  const field = block.getField('VAR');
+  assert.ok(field);
+  const select = Reflect.get(field, 'onItemSelected_').bind(field);
+  select(null, { getValue: () => Blockly.DELETE_VARIABLE_ID });
+  assert.equal(
+    alert.mock.calls[0].arguments[0],
+    'Remove all blocks using this variable first.'
+  );
+  assert.ok(editor.getBlockById(block.id));
+  const callback = editor.getButtonCallback('WCP_REMOVE_VARIABLE');
+  assert.ok(callback);
+  const category = [
+    ...document.querySelectorAll('.blocklyToolboxCategory'),
+  ].find((item) => item.textContent === 'Variables');
+  assert.ok(category);
+  await clickToolbox(category);
+  const flyoutWorkspace = editor.getToolbox()?.getFlyout()?.getWorkspace();
+  assert.ok(flyoutWorkspace);
+  const flyoutField = flyoutWorkspace
+    .getAllBlocks(false)
+    .map((item) => item.getField('VAR'))
+    .find(
+      (item) =>
+        item instanceof Blockly.FieldVariable &&
+        item.getVariable()?.getId() === used.getId()
+    );
+  assert.ok(flyoutField);
+  Reflect.get(flyoutField, 'onItemSelected_').call(flyoutField, null, {
+    getValue: () => Blockly.DELETE_VARIABLE_ID,
+  });
+  assert.equal(
+    alert.mock.calls[1].arguments[0],
+    'Remove all blocks using this variable first.'
+  );
+  assert.ok(editor.getBlockById(block.id));
+  const removeFlyoutButton = [
+    ...document.querySelectorAll('.blocklyFlyoutButton'),
+  ].find((item) => item.textContent?.includes('Remove variable'));
+  assert.ok(removeFlyoutButton);
+  await clickToolbox(removeFlyoutButton);
+  const usedButton = button('Remove variable Used');
+  assert.ok(usedButton instanceof window.HTMLButtonElement);
+  assert.equal(usedButton.disabled, true);
+  await click(button('Remove variable Unused'));
+  assert.equal(editor.getVariableMap().getVariableById(unused.getId()), null);
+  assert.ok(editor.getBlockById(block.id));
+  await act(() => view.api.setLocale('fr'));
+  const frenchButton = button('Supprimer la variable Used');
+  assert.ok(frenchButton instanceof window.HTMLButtonElement);
+  assert.equal(frenchButton.disabled, true);
+  await click(button('Fermer'));
+  await act(() => editor.setIsReadOnly(true));
+  select(null, { getValue: () => Blockly.DELETE_VARIABLE_ID });
+  assert.equal(
+    alert.mock.calls[2].arguments[0],
+    'Arrêtez l’essai avant de supprimer une variable.'
+  );
+  assert.ok(editor.getBlockById(block.id));
+});
+
 test('explicit variable decrement subtracts, survives Blockly serialization, and preserves increment', async (t) => {
   const Main = loadSource('components/pages/Main').default;
   const view = await mount(t, { render: () => React.createElement(Main) });
@@ -603,6 +791,96 @@ test('the LED dropdown offers every named color and preserves RGB values through
   }
 });
 
+test('color blocks localize choices while preserving codes and offline targets', () => {
+  const { Blockly, configureProgramBlocks } = loadSource('core/program-blocks');
+  const unavailable = configureProgramBlocks(
+    new Map(),
+    new Map(),
+    {
+      color: 'Couleur détectée',
+      colorValue: 'Couleur',
+      unavailable: 'Indisponible',
+      noColor: 'Aucune couleur',
+      black: 'Noir',
+      pink: 'Rose',
+      purple: 'Violet',
+      blue: 'Bleu',
+      lightBlue: 'Bleu clair',
+      cyan: 'Cyan',
+      green: 'Vert',
+      yellow: 'Jaune',
+      orange: 'Orange',
+      red: 'Rouge',
+      white: 'Blanc',
+      when: 'Quand',
+      minimumDuration: 'Pendant au moins (ms)',
+      repeatPolicy: 'Répétition',
+      ignore: 'Ignorer',
+      queue: 'Attendre',
+      parallel: 'Parallèle',
+      restart: 'Redémarrer',
+    },
+    [{ uuid: 'hub-one', port: 'B', kind: 'wcp_color' }]
+  );
+  assert.ok(unavailable.has('wcp_color'));
+  const editor = new Blockly.Workspace();
+  const restored = new Blockly.Workspace();
+  try {
+    const sensor = editor.newBlock('wcp_color');
+    const color = editor.newBlock('wcp_color_value');
+    assert.equal(sensor.getFieldValue('TARGET'), target('hub-one', 'B'));
+    const field = color.getField('VALUE');
+    assert.ok(field instanceof Blockly.FieldDropdown);
+    assert.deepEqual(
+      Array.from(field.getOptions(false), (option) => Array.from(option)),
+      [
+        ['Aucune couleur', '255'],
+        ['Noir', '0'],
+        ['Rose', '1'],
+        ['Violet', '2'],
+        ['Bleu', '3'],
+        ['Bleu clair', '4'],
+        ['Cyan', '5'],
+        ['Vert', '6'],
+        ['Jaune', '7'],
+        ['Orange', '8'],
+        ['Rouge', '9'],
+        ['Blanc', '10'],
+      ]
+    );
+    color.setFieldValue('9', 'VALUE');
+    const event = editor.newBlock('wcp_when_color');
+    assert.equal(event.getFieldValue('DURATION'), 0);
+    event.setFieldValue('125', 'DURATION');
+    const saved = Blockly.serialization.workspaces.save(editor);
+    Blockly.serialization.workspaces.load(saved, restored);
+    assert.equal(
+      restored
+        .getAllBlocks(false)
+        .find((block) => block.type === 'wcp_color_value')
+        ?.getFieldValue('VALUE'),
+      '9'
+    );
+    assert.equal(
+      restored
+        .getAllBlocks(false)
+        .find((block) => block.type === 'wcp_when_color')
+        ?.getFieldValue('DURATION'),
+      125
+    );
+    assert.deepEqual(
+      programReferences(saved).sort((a, b) => a.kind.localeCompare(b.kind)),
+      [
+        { uuid: 'hub-one', port: 'B', kind: 'wcp_color' },
+        { uuid: 'hub-one', port: 'B', kind: 'wcp_when_color' },
+      ]
+    );
+  } finally {
+    editor.dispose();
+    restored.dispose();
+  }
+});
+
 test('creating a program opens its editor and the tile can be edited again', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch');
   const Main = loadSource('components/pages/Main').default;
@@ -711,6 +989,7 @@ test('editor toolbox follows connected hardware without losing saved or draft bl
     );
   assert.deepEqual(categories(), [
     'Keyboard',
+    'Color',
     'Flow',
     'Time',
     'Logic and math',
@@ -720,7 +999,7 @@ test('editor toolbox follows connected hardware without losing saved or draft bl
     [...document.querySelectorAll('.programToolboxHeading')].map(
       (item) => item.textContent
     ),
-    ['Events', 'Control']
+    ['Events', 'Sensors', 'Control']
   );
   const selectedMotor = editor
     .getAllBlocks(false)
@@ -761,8 +1040,13 @@ test('editor toolbox follows connected hardware without losing saved or draft bl
     'wcp_when_keyboard',
     'wcp_when_keyboard_released',
   ]);
+  assert.deepEqual(await flyoutTypes('Color'), [
+    'wcp_color',
+    'wcp_color_value',
+  ]);
   await act(() => hub.emit('detach', hub.devices.B));
   assert.equal(categories().includes('Distance'), false);
+  assert.deepEqual(await flyoutTypes('Color'), ['wcp_color_value']);
   assert.deepEqual(await flyoutTypes('Sensors'), ['wcp_when_tilt']);
   await act(() => hub.emit('attach', hub.devices.B));
   assert.ok(categories().includes('Distance'));
@@ -771,6 +1055,7 @@ test('editor toolbox follows connected hardware without losing saved or draft bl
   assert.equal(categories().includes('Lights'), false);
   assert.equal(categories().includes('Hub'), false);
   assert.equal(categories().includes('Sensors'), false);
+  assert.deepEqual(await flyoutTypes('Color'), ['wcp_color_value']);
   assert.equal(Blockly.getMainWorkspace(), editor);
   fakeHub('light-only', undefined, { LED: hub.devices.LED });
   await act(() => view.api.addHub());
@@ -1237,6 +1522,51 @@ test('live language changes preserve draft colors, undo history and owned tests 
   assert.equal(view.api.programs[0].title, 'My draft');
 });
 
+test('named color values retain their codes when the editor language changes', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const { Blockly } = loadSource('core/program-blocks');
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram('Color');
+    view.api.updateProgram(
+      tile.id,
+      'Color',
+      workspace({
+        type: 'controls_if',
+        inputs: {
+          IF0: {
+            block: {
+              type: 'logic_compare',
+              fields: { OP: 'EQ' },
+              inputs: {
+                A: {
+                  block: { type: 'wcp_color_value', fields: { VALUE: '9' } },
+                },
+                B: number(9),
+              },
+            },
+          },
+        },
+      })
+    );
+  });
+  await click(button('Settings for Color'));
+  const editor = Blockly.getMainWorkspace();
+  const color = () =>
+    editor
+      .getAllBlocks(false)
+      .find((block) => block.type === 'wcp_color_value')
+      ?.getField('VALUE');
+  assert.equal(color()?.getText(), 'Red');
+  await act(() => view.api.setLocale('fr'));
+  assert.equal(color()?.getValue(), '9');
+  assert.equal(color()?.getText(), 'Rouge');
+  await act(() => view.api.setLocale('en'));
+  assert.equal(color()?.getValue(), '9');
+  assert.equal(color()?.getText(), 'Red');
+});
+
 test('program hub badges retain disconnected hubs and reflect reconnection', async (t) => {
   const Main = loadSource('components/pages/Main').default;
   const view = await mount(t, { render: () => React.createElement(Main) });
@@ -1358,6 +1688,177 @@ test('completed startup remains running until explicitly stopped', async (t) => 
     hub.devices.A.speeds.map(([speed]) => speed),
     [20, 0]
   );
+});
+
+test('color events require continuous detection and cancel timers on stop', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let emit!: (reading: { color?: number[] }) => void;
+  let unsubscribed = false;
+  const calls: number[] = [];
+  const trace: ProgramTrace[] = [];
+  const controller = new AbortController();
+  const run = runProgram(
+    workspace({
+      type: 'wcp_when_color',
+      fields: {
+        TARGET: target('one', 'B'),
+        VALUE: '3',
+        DURATION: 100,
+        POLICY: 'PARALLEL',
+      },
+      inputs: { DO: { block: motor('one', 42) } },
+    }),
+    {
+      trace: (entry) => trace.push(entry),
+      watch: (_target, listener) => {
+        emit = listener;
+        listener({ color: [3] });
+        return () => {
+          unsubscribed = true;
+        };
+      },
+      motor: async (_, speed) => {
+        calls.push(speed);
+      },
+      led: async () => {},
+      sensor: async () => 0,
+    },
+    controller.signal
+  );
+  t.mock.timers.tick(99);
+  emit({ color: [3] });
+  assert.deepEqual(calls, []);
+  t.mock.timers.tick(1);
+  await Promise.resolve();
+  assert.deepEqual(calls, [42]);
+  await Promise.resolve();
+  await Promise.resolve();
+  emit({ color: [9] });
+  emit({ color: [3] });
+  t.mock.timers.tick(40);
+  emit({ color: [9] });
+  t.mock.timers.tick(100);
+  assert.deepEqual(calls, [42]);
+  emit({ color: [3] });
+  t.mock.timers.tick(100);
+  await Promise.resolve();
+  assert.deepEqual(calls, [42, 42]);
+  emit({ color: [9] });
+  emit({ color: [3] });
+  controller.abort();
+  await assert.rejects(run, /stopped/);
+  t.mock.timers.tick(100);
+  assert.deepEqual(calls, [42, 42]);
+  assert.equal(unsubscribed, true);
+  assert.ok(trace.some((entry) => entry.data.status === 'waiting'));
+  assert.ok(trace.some((entry) => entry.data.status === 'cancelled'));
+  assert.ok(trace.some((entry) => entry.data.status === 'triggered'));
+  assert.equal(
+    trace.filter(
+      (entry) => entry.data.status === 'reading' && entry.data.value === 3
+    ).length,
+    4
+  );
+});
+
+test('color event durations reject invalid values and clean up failed subscriptions', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  for (const duration of [-1, 0.5, 2147483648, '', 'bad', null]) {
+    // eslint-disable-next-line no-await-in-loop
+    await assert.rejects(
+      runProgram(
+        workspace({
+          type: 'wcp_when_color',
+          fields: {
+            TARGET: target('one', 'B'),
+            VALUE: '3',
+            DURATION: duration,
+          },
+        }),
+        { motor: async () => {}, led: async () => {}, sensor: async () => 0 },
+        new AbortController().signal
+      ),
+      /Invalid event condition/
+    );
+  }
+  let calls = 0;
+  await assert.rejects(
+    runProgram(
+      workspace({
+        type: 'wcp_when_color',
+        fields: { TARGET: target('one', 'B'), VALUE: '3', DURATION: 100 },
+        inputs: { DO: { block: motor('one', 42) } },
+      }),
+      {
+        watch: (_target, listener) => {
+          listener({ color: [3] });
+          throw new Error('Subscription failed');
+        },
+        motor: async () => {
+          calls += 1;
+        },
+        led: async () => {},
+        sensor: async () => 0,
+      },
+      new AbortController().signal
+    ),
+    /Subscription failed/
+  );
+  t.mock.timers.tick(100);
+  assert.equal(calls, 0);
+});
+
+test('stable color events apply queue policy when the duration expires', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let emit!: (reading: { color?: number[] }) => void;
+  let release!: () => void;
+  let calls = 0;
+  const controller = new AbortController();
+  const run = runProgram(
+    workspace({
+      type: 'wcp_when_color',
+      fields: {
+        TARGET: target('one', 'B'),
+        VALUE: '3',
+        DURATION: 10,
+        POLICY: 'QUEUE',
+      },
+      inputs: { DO: { block: motor('one', 42) } },
+    }),
+    {
+      watch: (_target, listener) => {
+        emit = listener;
+        return () => {};
+      },
+      motor: async () => {
+        calls += 1;
+        if (calls === 1)
+          await new Promise<void>((resolve) => {
+            release = resolve;
+          });
+      },
+      led: async () => {},
+      sensor: async () => 0,
+    },
+    controller.signal
+  );
+  emit({ color: [3] });
+  t.mock.timers.tick(10);
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  emit({ color: [9] });
+  emit({ color: [3] });
+  t.mock.timers.tick(10);
+  await Promise.resolve();
+  assert.equal(calls, 1);
+  release();
+  for (let i = 0; i < 10; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    await Promise.resolve();
+  }
+  assert.equal(calls, 2);
+  controller.abort();
+  await assert.rejects(run, /stopped/);
 });
 
 test('event listeners support all repeat policies and stop cleanly', async (t) => {
@@ -2165,6 +2666,370 @@ test('interpreter handles multi-hub sensors, branches, and cancellable waits', a
   assert.deepEqual(calls, [60]);
 });
 
+test('execution traces capture conditions, variables, sensor reads and actions', async () => {
+  const entries: ProgramTrace[] = [];
+  let reads = 0;
+  const code = {
+    variables: [{ id: 'n', name: 'counter' }],
+    ...workspace({
+      type: 'controls_if',
+      inputs: {
+        IF0: {
+          block: {
+            type: 'logic_compare',
+            fields: { OP: 'GT' },
+            inputs: {
+              A: {
+                block: {
+                  type: 'wcp_color',
+                  fields: { TARGET: target('one', 'B') },
+                },
+              },
+              B: number(2),
+            },
+          },
+        },
+        DO0: {
+          block: {
+            type: 'variables_set',
+            fields: { VAR: { id: 'n' } },
+            inputs: { VALUE: number(7) },
+            next: { block: motor('one', 42) },
+          },
+        },
+      },
+    }),
+  };
+  await runProgram(
+    code,
+    {
+      trace: (entry) => entries.push(entry),
+      sensor: async () => {
+        reads += 1;
+        return 3;
+      },
+      motor: async () => {},
+      led: async () => {},
+    },
+    new AbortController().signal
+  );
+  assert.equal(reads, 1);
+  assert.deepEqual(
+    entries
+      .filter((entry) => entry.kind === 'variable')
+      .map((entry) => entry.data),
+    [
+      { name: 'counter', value: 0, initial: true },
+      { name: 'counter', value: 7 },
+    ]
+  );
+  assert.ok(
+    entries.some((entry) => entry.kind === 'sensor' && entry.data.value === 3)
+  );
+  assert.ok(
+    entries.some(
+      (entry) => entry.kind === 'condition' && entry.data.result === true
+    )
+  );
+  assert.deepEqual(
+    entries
+      .filter((entry) => entry.kind === 'action')
+      .map((entry) => entry.data.status),
+    ['requested', 'completed']
+  );
+});
+
+test('the log story words traces simply and groups noise', () => {
+  const { programLogStory } = loadSource('core/program-log-story');
+  const { LOCALE_REGISTRY } = loadSource('i18n');
+  const { messages } = LOCALE_REGISTRY.en;
+  let id = 0;
+  const entry = (
+    kind: 'event' | 'sensor' | 'condition' | 'action',
+    data: Record<string, string | number | boolean>
+  ) => {
+    id += 1;
+    return { id, runId: 1, test: false, timestamp: 0, kind, data };
+  };
+  const source = target('hub-id', 'B');
+  const reading = (value: number) =>
+    entry('event', { event: 'color', source, status: 'reading', value });
+  const compare = () => [
+    entry('sensor', { uuid: 'hub-id', port: 'B', sensor: 'color', value: 3 }),
+    entry('condition', {
+      operator: 'EQ',
+      left: 3,
+      right: 9,
+      result: false,
+      leftType: 'color',
+      rightType: 'color',
+    }),
+    entry('condition', { branch: 0, result: false }),
+    entry('action', { action: 'wait', value: 1, status: 'requested' }),
+    entry('action', { action: 'wait', value: 1, status: 'completed' }),
+  ];
+  const lines = programLogStory(
+    [
+      reading(0),
+      reading(3),
+      reading(0),
+      reading(3),
+      ...compare(),
+      ...compare(),
+    ],
+    {
+      t: (
+        messageKey: keyof typeof messages,
+        values: Record<string, string | number> = {}
+      ) =>
+        Object.entries(values).reduce(
+          (text, [name, value]) => text.replace(`{${name}}`, String(value)),
+          messages[messageKey]
+        ),
+      locale: 'en',
+      hubs: new Map([['hub-id', { name: 'Train' }]]),
+      describeError: String,
+    }
+  );
+  assert.deepEqual(
+    Array.from(lines, (line) => [
+      line.text.replace(/\[\[#[0-9a-f]{6}\|([^\]]*)\]\]/gi, '$1'),
+      line.count,
+    ]),
+    [
+      ['Port B · Color switches between Black and Blue (4 times)', 1],
+      ['Is Blue = Red? ❌ No', 2],
+      ['I wait 1 s', 2],
+    ]
+  );
+});
+
+test('program logs retain runs, failed starts and test runs, and can be cleared', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram('Journal');
+    view.api.updateProgram(tile.id, 'Journal', workspace(wait(0)));
+  });
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(20);
+    await view.api.stopProgram(tile.id);
+    await view.api.startProgram(tile.id, {
+      workspace: workspace(wait(0)),
+      owner: {},
+      signal: new AbortController().signal,
+    });
+    await pause(20);
+    await view.api.stopProgram(tile.id);
+    await pause(70);
+  });
+  const log = view.api.programLogs.get(tile.id);
+  assert.ok(log);
+  assert.ok(log.entries.some((entry) => entry.test));
+  assert.ok(log.entries.some((entry) => !entry.test));
+  assert.ok(
+    log.entries.some(
+      (entry) => entry.kind === 'lifecycle' && entry.data.status === 'stopped'
+    )
+  );
+  await click(button('Execution log for Journal'));
+  assert.ok(document.body.textContent?.includes('Test run'));
+  assert.ok(document.body.textContent?.includes('The program starts'));
+  assert.ok(!document.body.textContent?.includes('Start requested'));
+  await click(
+    document.querySelector<HTMLInputElement>('input[type="checkbox"]')!
+  );
+  assert.ok(document.body.textContent?.includes('Start requested'));
+  await click(button('Clear log'));
+  assert.ok(document.body.textContent?.includes('No execution history yet.'));
+  await click(button('Close'));
+  await act(() =>
+    view.api.updateProgram(tile.id, 'Journal', workspace(motor('missing', 10)))
+  );
+  await act(async () => {
+    await assert.rejects(view.api.startProgram(tile.id), /unavailable/);
+    await pause(70);
+  });
+  assert.ok(
+    view.api.programLogs
+      .get(tile.id)
+      ?.entries.some((entry) => entry.kind === 'error')
+  );
+  const snapshot = view.api.snapshotProject('Replacement');
+  await act(() => view.api.restoreProject(snapshot));
+  assert.equal(view.api.programLogs.size, 0);
+});
+
+test('program logs bound event history and stop recording after removal', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+    view.api.updateProgram(
+      tile.id,
+      'Events',
+      workspace({
+        type: 'wcp_when_color',
+        fields: { TARGET: target(hub.uuid, 'B'), VALUE: '3' },
+      })
+    );
+  });
+  await act(async () => {
+    await view.api.startProgram(tile.id);
+    await pause(30);
+    for (let i = 0; i < 300; i += 1)
+      hub.devices.B.emit('color', { color: i % 2 ? 3 : 9 });
+    await pause(80);
+  });
+  const log = view.api.programLogs.get(tile.id);
+  assert.equal(log?.entries.length, 500);
+  assert.ok(log.dropped > 0);
+  await act(async () => {
+    view.api.clearProgramLog(tile.id);
+    hub.devices.B.emit('color', { color: 9 });
+    await pause(80);
+  });
+  const afterClear = view.api.programLogs.get(tile.id);
+  assert.ok(afterClear);
+  assert.equal(afterClear.dropped, 0);
+  assert.ok(afterClear.entries.some((entry) => entry.data.value === 9));
+  await act(async () => {
+    await view.api.removeProgram(tile.id);
+    await pause(80);
+  });
+  assert.equal(view.api.programLogs.has(tile.id), false);
+});
+
+test('editor exposes live test-run logs in the selected language', async (t) => {
+  const Main = loadSource('components/pages/Main').default;
+  const view = await mount(t, { render: () => React.createElement(Main) });
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram('Inspect');
+    view.api.updateProgram(tile.id, 'Inspect', workspace(wait(0)));
+  });
+  await click(button('Settings for Inspect'));
+  await click(button('Run test'));
+  await act(() => pause(100));
+  await click(button('Execution log'));
+  assert.ok(document.body.textContent?.includes('Test run'));
+  await act(() => view.api.setLocale('fr'));
+  assert.ok(
+    document.body.textContent?.includes('Journal d’exécution') ||
+      document.body.textContent?.includes("Journal d'exécution")
+  );
+  assert.ok(document.body.textContent?.includes('Le programme démarre'));
+  await click(button('Fermer'));
+  await click(button('Arrêter l’essai'));
+});
+
+test('color sensor and named color values work with standard comparisons', async () => {
+  const calls: number[] = [];
+  const sensor = { type: 'wcp_color', fields: { TARGET: target('one', 'B') } };
+  const color = { type: 'wcp_color_value', fields: { VALUE: '9' } };
+  const code = workspace({
+    type: 'controls_if',
+    inputs: {
+      IF0: {
+        block: {
+          type: 'logic_compare',
+          fields: { OP: 'EQ' },
+          inputs: { A: { block: sensor }, B: { block: color } },
+        },
+      },
+      DO0: { block: motor('two', 60) },
+    },
+  });
+  assert.deepEqual(programReferences(code), [
+    { uuid: 'one', port: 'B', kind: 'wcp_color' },
+    { uuid: 'two', port: 'A', kind: 'wcp_motor' },
+  ]);
+  for (const reading of [9, 255]) {
+    // eslint-disable-next-line no-await-in-loop
+    await runProgram(
+      code,
+      {
+        sensor: async (item, kind, axis) => {
+          assert.deepEqual(item, { uuid: 'one', port: 'B' });
+          assert.equal(kind, 'color');
+          assert.equal(axis, 0);
+          return reading;
+        },
+        led: async () => {},
+        motor: async (_, speed) => {
+          calls.push(speed);
+        },
+      },
+      new AbortController().signal
+    );
+  }
+  assert.deepEqual(calls, [60]);
+  color.fields.VALUE = 'bogus';
+  await assert.rejects(
+    runProgram(
+      code,
+      { sensor: async () => 9, led: async () => {}, motor: async () => {} },
+      new AbortController().signal
+    ),
+    /Invalid program color/
+  );
+});
+
+test('program color sensor reporter subscribes to hardware and reads its color', async (t) => {
+  const view = await mount(t);
+  const hub = fakeHub();
+  await act(() => view.api.addHub());
+  let tile!: ReturnType<typeof view.api.addProgram>;
+  await act(() => {
+    tile = view.api.addProgram();
+  });
+  await act(() =>
+    view.api.updateProgram(
+      tile.id,
+      'Color sensor',
+      workspace({
+        type: 'controls_if',
+        inputs: {
+          IF0: {
+            block: {
+              type: 'logic_compare',
+              fields: { OP: 'EQ' },
+              inputs: {
+                A: {
+                  block: {
+                    type: 'wcp_color',
+                    fields: { TARGET: target(hub.uuid, 'B') },
+                  },
+                },
+                B: {
+                  block: { type: 'wcp_color_value', fields: { VALUE: '9' } },
+                },
+              },
+            },
+          },
+          DO0: { block: motor(hub.uuid, 42, wait(60)) },
+        },
+      })
+    )
+  );
+  await act(() => view.api.startProgram(tile.id));
+  await act(() => hub.devices.B.emit('color', { color: 9 }));
+  await act(() => pause(100));
+  assert.deepEqual(
+    hub.devices.A.speeds.map(([speed]) => speed),
+    [42]
+  );
+  assert.ok(hub.subscriptions.some(([port]) => port === hub.devices.B.portId));
+  await act(() => view.api.stopProgram(tile.id));
+  assert.ok(
+    hub.unsubscriptions.some(([port]) => port === hub.devices.B.portId)
+  );
+});
+
 test('disabled blocks never command their selected devices', async () => {
   const code = workspace({
     ...motor('one', 50, motor('two', 30)),
@@ -2312,6 +3177,16 @@ test('program stop failures are reported without restarting the program', async 
   assert.match(
     String(view.api.programStates.get(tile.id)?.error ?? ''),
     /Motor stop failed/
+  );
+  await act(() => pause(70));
+  assert.ok(
+    view.api.programLogs
+      .get(tile.id)
+      ?.entries.some(
+        (entry) =>
+          entry.kind === 'error' &&
+          String(entry.error).includes('Motor stop failed')
+      )
   );
 });
 
