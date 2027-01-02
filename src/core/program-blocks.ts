@@ -6,6 +6,9 @@ import { CONSTS } from './clients/lego';
 import type { ProgramTarget } from './program-runtime';
 import palette, { boardTabColors } from '../theme/colors';
 import legoColors from './lego-colors';
+import { registerProgramVariableField } from './program-variables';
+
+export { removeUnusedProgramVariable } from './program-variables';
 
 export const programLedColors = [
   { label: 'red', hex: '#ff0000' },
@@ -57,6 +60,7 @@ const targetOptions: Record<string, keyof Options> = {
   wcp_led: 'leds',
   wcp_distance: 'distance',
   wcp_tilt: 'tilt',
+  wcp_color: 'color',
   wcp_when_color: 'color',
   wcp_when_distance: 'distance',
   wcp_when_tilt: 'tilt',
@@ -78,6 +82,8 @@ let options: Options = {
   leds: [],
 };
 let labels: Record<string, string> = {};
+
+registerProgramVariableField(() => labels);
 
 const dropdown =
   (key: keyof Options): (() => Option[]) =>
@@ -147,6 +153,7 @@ export const programToolboxIcons = {
   motors: programIconUrl('motor'),
   lights: programIconUrl('light'),
   distance: programIconUrl('distance'),
+  color: programIconUrl('color'),
   tilt: programIconUrl('tilt'),
   control: programIconUrl('repeat'),
   flow: programIconUrl('flow'),
@@ -277,7 +284,7 @@ export function connectedProgramToolbox(
 export function programVariableFlyout(
   workspace: Blockly.WorkspaceSvg
 ): Blockly.utils.toolbox.FlyoutItemInfo[] {
-  return Blockly.Variables.flyoutCategory(workspace).flatMap((item) => {
+  const items = Blockly.Variables.flyoutCategory(workspace).flatMap((item) => {
     if (item.kind === 'block' && 'type' in item) {
       if (item.type === 'variables_set')
         return [
@@ -294,9 +301,29 @@ export function programVariableFlyout(
     }
     return [item];
   });
+  items.splice(1, 0, {
+    kind: 'button',
+    text: labels.removeVariable,
+    callbackkey: 'WCP_REMOVE_VARIABLE',
+  });
+  return items;
 }
 
 function defineBlocks(): void {
+  const colorOptions = (): Option[] => [
+    [labels.noColor, '255'],
+    [labels.black, '0'],
+    [labels.pink, '1'],
+    [labels.purple, '2'],
+    [labels.blue, '3'],
+    [labels.lightBlue, '4'],
+    [labels.cyan, '5'],
+    [labels.green, '6'],
+    [labels.yellow, '7'],
+    [labels.orange, '8'],
+    [labels.red, '9'],
+    [labels.white, '10'],
+  ];
   Blockly.Blocks.wcp_decrement = {
     init() {
       this.jsonInit({
@@ -361,7 +388,7 @@ function defineBlocks(): void {
       this.setColour(palette.info.main);
     },
   };
-  (['distance', 'tilt'] as const).forEach((kind) => {
+  (['distance', 'tilt', 'color'] as const).forEach((kind) => {
     Blockly.Blocks[`wcp_${kind}`] = {
       init() {
         this.appendDummyInput()
@@ -382,6 +409,16 @@ function defineBlocks(): void {
       },
     };
   });
+  Blockly.Blocks.wcp_color_value = {
+    init() {
+      this.appendDummyInput()
+        .appendField(blockIcon('color', labels.colorValue))
+        .appendField(labels.colorValue)
+        .appendField(new Blockly.FieldDropdown(colorOptions()), 'VALUE');
+      this.setOutput(true, 'Number');
+      this.setColour(palette.success.main);
+    },
+  };
   Blockly.Blocks.wcp_wait = {
     init() {
       this.appendValueInput('SECONDS')
@@ -479,23 +516,13 @@ function defineBlocks(): void {
             'AXIS'
           );
         if (kind === 'color') {
-          row.appendField(
-            new Blockly.FieldDropdown([
-              [labels.noColor, '255'],
-              [labels.black, '0'],
-              [labels.pink, '1'],
-              [labels.purple, '2'],
-              [labels.blue, '3'],
-              [labels.lightBlue, '4'],
-              [labels.cyan, '5'],
-              [labels.green, '6'],
-              [labels.yellow, '7'],
-              [labels.orange, '8'],
-              [labels.red, '9'],
-              [labels.white, '10'],
-            ]),
-            'VALUE'
-          );
+          row.appendField(new Blockly.FieldDropdown(colorOptions()), 'VALUE');
+          this.appendDummyInput()
+            .appendField(labels.minimumDuration)
+            .appendField(
+              new Blockly.FieldNumber(0, 0, 2147483647, 1),
+              'DURATION'
+            );
         } else if (
           kind !== 'rotation' &&
           kind !== 'attach' &&

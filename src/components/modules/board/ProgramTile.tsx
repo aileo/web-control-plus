@@ -24,6 +24,7 @@ import LinkOff from '@mui/icons-material/LinkOff';
 import DragIndicator from '@mui/icons-material/DragIndicator';
 import OpenInFull from '@mui/icons-material/OpenInFull';
 import ErrorOutline from '@mui/icons-material/ErrorOutlineOutlined';
+import History from '@mui/icons-material/History';
 import { tileSx } from '../../../theme/lego';
 import type { StartGesture } from '../../types';
 import {
@@ -33,6 +34,7 @@ import {
   programTheme,
   programToolboxIcons,
   programVariableFlyout,
+  removeUnusedProgramVariable,
 } from '../../../core/program-blocks';
 import palette, { boardTabColors } from '../../../theme/colors';
 import { programReferences } from '../../../core/program-runtime';
@@ -51,6 +53,7 @@ import {
   localizableError,
   useErrorMessage,
 } from '../../../utils/error-message';
+import ProgramLogDialog from './ProgramLogDialog';
 
 export function ProgramEditor({
   program,
@@ -80,6 +83,10 @@ export function ProgramEditor({
   const [title, setTitle] = useState(program.title);
   const [error, setError] = useState<unknown>(null);
   const [confirmRemove, setConfirmRemove] = useState(false);
+  const [showLog, setShowLog] = useState(false);
+  const [showVariables, setShowVariables] = useState(false);
+  const [variableError, setVariableError] = useState<string | null>(null);
+  const [, refreshVariables] = useState(0);
   const [busy, setBusy] = useState(false);
   const [testing, setTesting] = useState(false);
   const [stopping, setStopping] = useState(false);
@@ -138,6 +145,8 @@ export function ProgramEditor({
           led: text('programLed'),
           distance: text('programDistance'),
           color: text('color'),
+          colorValue: text('programColorValue'),
+          minimumDuration: text('programMinimumDuration'),
           rotation: text('programMotorMoves'),
           battery: text('programBattery'),
           current: text('programCurrent'),
@@ -171,6 +180,10 @@ export function ProgramEditor({
           noColor: text('programNoColor'),
           decrement: text('programDecrement'),
           decrementHint: text('programDecrementHint'),
+          removeVariable: text('programRemoveVariable'),
+          variableInUse: text('programVariableInUse'),
+          variableMissing: text('programVariableMissing'),
+          variableReadOnly: text('programVariableReadOnly'),
         },
         programReferences(
           workspace.current
@@ -276,6 +289,18 @@ export function ProgramEditor({
             },
             {
               kind: 'category',
+              name: text('color'),
+              colour: palette.success.main,
+              cssconfig: {
+                icon: 'programToolboxIcon programToolboxIcon-color',
+              },
+              contents: [
+                { kind: 'block', type: 'wcp_color' },
+                { kind: 'block', type: 'wcp_color_value' },
+              ],
+            },
+            {
+              kind: 'category',
               name: text('programDistance'),
               colour: palette.success.main,
               cssconfig: {
@@ -314,6 +339,11 @@ export function ProgramEditor({
                   },
                 },
                 { kind: 'block', type: 'wcp_forever' },
+                {
+                  kind: 'block',
+                  type: 'controls_if',
+                  extraState: { hasElse: true },
+                },
                 { kind: 'block', type: 'controls_if' },
               ],
             },
@@ -401,6 +431,11 @@ export function ProgramEditor({
         });
         workspace.current = ws;
         ws.registerToolboxCategoryCallback('VARIABLE', programVariableFlyout);
+        ws.registerButtonCallback('WCP_REMOVE_VARIABLE', () => {
+          if (ws.isReadOnly()) return;
+          setVariableError(null);
+          setShowVariables(true);
+        });
         Blockly.serialization.workspaces.load(initial.current.workspace, ws);
         Blockly.svgResize(ws);
       }
@@ -626,6 +661,9 @@ export function ProgramEditor({
         />
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap' }}>
+        <Button startIcon={<History />} onClick={() => setShowLog(true)}>
+          {t('programLogOpen')}
+        </Button>
         <Button
           color="error"
           sx={{ mr: 'auto' }}
@@ -698,6 +736,77 @@ export function ProgramEditor({
           </Button>
         </DialogActions>
       </Dialog>
+      <Dialog
+        open={showVariables}
+        onClose={() => setShowVariables(false)}
+        aria-labelledby="remove-variable-title"
+        fullWidth
+        maxWidth="xs"
+      >
+        <DialogTitle id="remove-variable-title">
+          {t('programRemoveVariable')}
+        </DialogTitle>
+        <DialogContent dividers>
+          {variableError && <Alert severity="error">{variableError}</Alert>}
+          {!workspace.current?.getVariableMap().getAllVariables().length && (
+            <Typography>{t('programNoVariables')}</Typography>
+          )}
+          {workspace.current
+            ?.getVariableMap()
+            .getAllVariables()
+            .map((variable) => {
+              const used =
+                Blockly.Variables.getVariableUsesById(
+                  workspace.current!,
+                  variable.getId()
+                ).length > 0;
+              return (
+                <Box
+                  key={variable.getId()}
+                  sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
+                >
+                  <Typography sx={{ flex: 1, overflowWrap: 'anywhere' }}>
+                    {variable.getName()}
+                    {used && ` (${t('programVariableUsed')})`}
+                  </Typography>
+                  <Button
+                    disabled={used || locked}
+                    aria-label={t('programRemoveNamedVariable', {
+                      name: variable.getName(),
+                    })}
+                    onClick={() => {
+                      if (!workspace.current) {
+                        setVariableError(t('programVariableMissing'));
+                        return;
+                      }
+                      const result = removeUnusedProgramVariable(
+                        workspace.current,
+                        variable.getId()
+                      );
+                      if (result === 'deleted') {
+                        setVariableError(null);
+                        refreshVariables((previous) => previous + 1);
+                        workspace.current.refreshToolboxSelection();
+                      } else if (result === 'used')
+                        setVariableError(t('programVariableInUse'));
+                      else if (result === 'readonly')
+                        setVariableError(t('programVariableReadOnly'));
+                      else setVariableError(t('programVariableMissing'));
+                    }}
+                  >
+                    {t('remove')}
+                  </Button>
+                </Box>
+              );
+            })}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowVariables(false)}>{t('close')}</Button>
+        </DialogActions>
+      </Dialog>
+      {showLog && (
+        <ProgramLogDialog program={program} close={() => setShowLog(false)} />
+      )}
     </Dialog>
   );
 }
@@ -716,6 +825,7 @@ export default function ProgramTile({
   const start = useStartProgram();
   const stop = useStopProgram();
   const [editing, setEditing] = useState(false);
+  const [showLog, setShowLog] = useState(false);
   const [error, setError] = useState<unknown>(null);
   const state = states.get(program.id);
   const hasProgramError = Boolean(state && Object.hasOwn(state, 'error'));
@@ -788,6 +898,15 @@ export default function ProgramTile({
           >
             {program.title}
           </Typography>
+        </Tooltip>
+        <Tooltip title={t('programLogFor', { name: program.title })}>
+          <IconButton
+            size="small"
+            aria-label={t('programLogFor', { name: program.title })}
+            onClick={() => setShowLog(true)}
+          >
+            <History fontSize="small" />
+          </IconButton>
         </Tooltip>
         <Tooltip title={t('settingsFor', { name: program.title })}>
           <IconButton
@@ -937,6 +1056,9 @@ export default function ProgramTile({
       </Box>
       {editing && (
         <ProgramEditor program={program} close={() => setEditing(false)} />
+      )}
+      {showLog && (
+        <ProgramLogDialog program={program} close={() => setShowLog(false)} />
       )}
     </Paper>
   );

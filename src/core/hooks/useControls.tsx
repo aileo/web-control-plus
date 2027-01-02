@@ -36,6 +36,7 @@ import {
   programReferences,
   runProgram,
   type ProgramTarget,
+  type ProgramTrace,
 } from '../program-runtime';
 import { isBoardColor, type BoardColor } from '../board-colors';
 import type {
@@ -98,6 +99,16 @@ export type ProgramDraftTest = {
   keyboardTarget?: HTMLElement;
 };
 type ProgramStopOptions = { owner?: object; error?: unknown };
+export type ProgramLogEntry = {
+  id: number;
+  timestamp: number;
+  runId: number;
+  test: boolean;
+  kind: ProgramTrace['kind'] | 'lifecycle' | 'error';
+  data: ProgramTrace['data'];
+  error?: unknown;
+};
+export type ProgramLog = { entries: ProgramLogEntry[]; dropped: number };
 // Collect the persisted hub and device details for project snapshots.
 function projectHardware(
   hubs: Map<string, HubInfo>,
@@ -212,6 +223,8 @@ type ControlContextValue = {
   stopAll: () => Promise<void>;
   programs: ProgramTile[];
   programStates: Map<string, { running: boolean; error?: unknown }>;
+  programLogs: ReadonlyMap<string, ProgramLog>;
+  clearProgramLog: (id: string) => void;
   addProgram: (title?: string) => ProgramTile;
   updateProgramLayout: (id: string, rect: Rect, expected?: Rect) => void;
   updateProgram: (
@@ -354,6 +367,56 @@ export function ControlsProvider({ children }: PropsWithChildren) {
   const [programStates, setProgramStates] = useState<
     Map<string, { running: boolean; error?: unknown }>
   >(() => new Map());
+  const [programLogs, setProgramLogs] = useState<
+    ReadonlyMap<string, ProgramLog>
+  >(() => new Map());
+  const logHistory = useRef(new Map<string, ProgramLog>());
+  const logMounted = useRef(true);
+  const logTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const logRunSerial = useRef(0);
+  const logEntrySerial = useRef(0);
+  const publishLogs = useCallback(() => {
+    logTimer.current = undefined;
+    setProgramLogs(new Map(logHistory.current));
+  }, []);
+  const appendProgramLog = useCallback(
+    (id: string, entry: Omit<ProgramLogEntry, 'timestamp' | 'id'>) => {
+      if (
+        !logMounted.current ||
+        !programsRef.current.some((program) => program.id === id)
+      )
+        return;
+      const previous = logHistory.current.get(id) ?? {
+        entries: [],
+        dropped: 0,
+      };
+      logEntrySerial.current += 1;
+      const entries = [
+        ...previous.entries,
+        { ...entry, id: logEntrySerial.current, timestamp: Date.now() },
+      ];
+      const overflow = Math.max(0, entries.length - 500);
+      logHistory.current.set(id, {
+        entries: entries.slice(overflow),
+        dropped: previous.dropped + overflow,
+      });
+      if (logTimer.current === undefined)
+        logTimer.current = setTimeout(publishLogs, 50);
+    },
+    [publishLogs]
+  );
+  const clearProgramLog = useCallback((id: string) => {
+    logHistory.current.delete(id);
+    setProgramLogs(new Map(logHistory.current));
+  }, []);
+  useEffect(() => {
+    logMounted.current = true;
+    return () => {
+      logMounted.current = false;
+      clearTimeout(logTimer.current);
+      logTimer.current = undefined;
+    };
+  }, []);
   const programRuns = useRef(
     new Map<
       string,
@@ -363,6 +426,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
         references: ControlTarget[];
         hubReferences: Array<{ uuid: string; connectionOrder: number }>;
         sensors: SensorTarget[];
+        runId: number;
+        test: boolean;
         owner?: object;
         release?: () => void;
         stopping?: Promise<void>;
@@ -1624,6 +1689,32 @@ export function ControlsProvider({ children }: PropsWithChildren) {
             ? failure.reason
             : cleanupFailure?.error;
         const programError = cause ?? options.error;
+        if (
+          failed &&
+          Object.hasOwn(options, 'error') &&
+          options.error !== cause
+        )
+          appendProgramLog(id, {
+            runId: run.runId,
+            test: run.test,
+            kind: 'error',
+            data: {},
+            error: options.error,
+          });
+        if (failed || Object.hasOwn(options, 'error'))
+          appendProgramLog(id, {
+            runId: run.runId,
+            test: run.test,
+            kind: 'error',
+            data: {},
+            error: programError,
+          });
+        appendProgramLog(id, {
+          runId: run.runId,
+          test: run.test,
+          kind: 'lifecycle',
+          data: { status: 'stopped' },
+        });
         setProgramStates((previous) =>
           new Map(previous).set(id, {
             running: false,
@@ -1639,11 +1730,17 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       })();
       return run.stopping;
     },
-    [queueSpeed, report, syncProgramSubscriptions, targetIsCurrent]
+    [
+      appendProgramLog,
+      queueSpeed,
+      report,
+      syncProgramSubscriptions,
+      targetIsCurrent,
+    ]
   );
 
-  const startProgram = useCallback(
-    async (id: string, draft?: ProgramDraftTest) => {
+  const startProgramRun = useCallback(
+    async (id: string, draft: ProgramDraftTest | undefined, runId: number) => {
       if (draft?.signal.aborted) throw draft.signal.reason;
       if (projectChange.current || removingBoard.current)
         throw new Error('A project change is in progress');
@@ -1709,7 +1806,11 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           type = 'distance';
         if (reference.kind === 'wcp_tilt' || reference.kind === 'wcp_when_tilt')
           type = 'tilt';
-        if (reference.kind === 'wcp_when_color') type = 'color';
+        if (
+          reference.kind === 'wcp_color' ||
+          reference.kind === 'wcp_when_color'
+        )
+          type = 'color';
         if (
           reference.kind === 'wcp_when_rotation' &&
           device.servoDriver?.kind !== 'absolute'
@@ -1753,6 +1854,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       };
       const run = {
         controller: new AbortController(),
+        runId,
+        test: Boolean(draft),
         targets: new Map<string, ControlTarget>(),
         references: [...resolved.values()],
         hubReferences: [...hubReferences].map(([uuid, connectionOrder]) => ({
@@ -1766,6 +1869,12 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           : undefined,
       };
       programRuns.current.set(id, run);
+      appendProgramLog(id, {
+        runId,
+        test: run.test,
+        kind: 'lifecycle',
+        data: { status: 'started' },
+      });
       draft?.signal.addEventListener('abort', cancelTest, { once: true });
       setProgramStates((previous) =>
         new Map(previous).set(id, { running: true })
@@ -1812,6 +1921,17 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           await runProgram(
             executionWorkspace,
             {
+              trace: (entry) => {
+                if (
+                  !run.controller.signal.aborted &&
+                  programRuns.current.get(id) === run
+                )
+                  appendProgramLog(id, {
+                    ...entry,
+                    runId,
+                    test: run.test,
+                  });
+              },
               motor: async (item, speed, handler) => {
                 const motor = getTarget(item, handler);
                 run.targets.set(connectionKey(motor), motor);
@@ -1853,7 +1973,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
                   const sample = latest.current.devices
                     .get(sensor.uuid)
                     ?.get(sensor.port)?.events[kind]?.[
-                    kind === 'distance' ? 0 : axis
+                    kind === 'tilt' ? axis : 0
                   ];
                   if (typeof sample === 'number' && Number.isFinite(sample))
                     return sample;
@@ -1944,6 +2064,12 @@ export function ControlsProvider({ children }: PropsWithChildren) {
             run.controller.signal
           );
           ensureAvailable();
+          appendProgramLog(id, {
+            runId,
+            test: run.test,
+            kind: 'lifecycle',
+            data: { status: 'startupComplete' },
+          });
         } catch (cause) {
           if (!run.controller.signal.aborted) {
             logger.error('Program action failed', cause);
@@ -1953,6 +2079,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       })();
     },
     [
+      appendProgramLog,
       queueSpeed,
       report,
       setDeviceLight,
@@ -1963,6 +2090,32 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       watchHubSystem,
       isHubCurrent,
     ]
+  );
+  const startProgram = useCallback(
+    async (id: string, draft?: ProgramDraftTest) => {
+      logRunSerial.current += 1;
+      const runId = logRunSerial.current;
+      const test = Boolean(draft);
+      appendProgramLog(id, {
+        runId,
+        test,
+        kind: 'lifecycle',
+        data: { status: 'attempted' },
+      });
+      try {
+        await startProgramRun(id, draft, runId);
+      } catch (cause) {
+        appendProgramLog(id, {
+          runId,
+          test,
+          kind: 'error',
+          data: {},
+          error: cause,
+        });
+        throw cause;
+      }
+    },
+    [appendProgramLog, startProgramRun]
   );
 
   useEffect(() => {
@@ -2131,6 +2284,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           (program) => program.id !== id
         );
         setPrograms(programsRef.current);
+        clearProgramLog(id);
         setProgramStates((previous) => {
           const next = new Map(previous);
           next.delete(id);
@@ -2210,6 +2364,9 @@ export function ControlsProvider({ children }: PropsWithChildren) {
               .filter((program) => program.boardId === id)
               .map((program) => stopProgram(program.id))
           );
+          programsRef.current
+            .filter((program) => program.boardId === id)
+            .forEach((program) => clearProgramLog(program.id));
           programsRef.current = programsRef.current.filter(
             (program) => program.boardId !== id
           );
@@ -2300,6 +2457,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
           programsRef.current = snapshot.programs ?? [];
           setPrograms(programsRef.current);
           setProgramStates(new Map());
+          logHistory.current.clear();
+          setProgramLogs(new Map());
           boardsRef.current = snapshot.boards;
           setBoards(snapshot.boards);
           selectedRef.current = snapshot.selectedBoardId;
@@ -2322,6 +2481,7 @@ export function ControlsProvider({ children }: PropsWithChildren) {
     }),
     [
       actions,
+      clearProgramLog,
       occupancyForBoard,
       publishSensorStates,
       queueSpeed,
@@ -2370,6 +2530,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       ...boardActions,
       programs,
       programStates,
+      programLogs,
+      clearProgramLog,
       snapshotProject,
       markProjectSaved,
       activeLocalSave,
@@ -2396,6 +2558,8 @@ export function ControlsProvider({ children }: PropsWithChildren) {
       boardActions,
       programs,
       programStates,
+      programLogs,
+      clearProgramLog,
       snapshotProject,
       markProjectSaved,
       activeLocalSave,
@@ -2438,6 +2602,8 @@ export const useReplaceOfflineHubControls = hookFactory('replaceOfflineHub');
 export const useStopAll = hookFactory('stopAll');
 export const usePrograms = hookFactory('programs');
 export const useProgramStates = hookFactory('programStates');
+export const useProgramLogs = hookFactory('programLogs');
+export const useClearProgramLog = hookFactory('clearProgramLog');
 export const useAddProgram = hookFactory('addProgram');
 export const useUpdateProgram = hookFactory('updateProgram');
 export const useUpdateProgramLayout = hookFactory('updateProgramLayout');

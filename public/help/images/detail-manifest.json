@@ -209,6 +209,36 @@
     "width": 136,
     "height": 80
   },
+  "detail-color-event-en.png": {
+    "label": "ColorSensor add-on · C ▾ColorRed ▾= ▾Stop motor60197 · A ▾20Motor60197 · A ▾SpeedifdoelseWhenColorSensor add-on · C ▾Red ▾for at least (ms)500Repeated eventsIgnore while running ▾",
+    "width": 1152,
+    "height": 576
+  },
+  "detail-if-else-en.png": {
+    "label": "ColorSensor add-on · C ▾ColorRed ▾= ▾Stop motor60197 · A ▾20Motor60197 · A ▾Speedifdoelse",
+    "width": 1112,
+    "height": 388
+  },
+  "detail-remove-variable-en.png": {
+    "label": "Remove variableLapsRemoveClose",
+    "width": 936,
+    "height": 422
+  },
+  "detail-log-button-en.png": {
+    "label": "Execution log for My mission",
+    "width": 100,
+    "height": 100
+  },
+  "detail-log-story-en.png": {
+    "label": "Execution log: My missionRun #1 · 4:12:34 PM▶️The program starts📦Laps starts at 0🎨Sensor add-on, Port C · Color: Red👀I see it! Checking that it stays for 0.5 s✨Color (Sensor add-on, Port C): go!❓Is Red = Red? ✅ Yes🛑60197, Port A: motor stops🎨Sensor add-on, Port C · Color: Blue⏹️The program stopsDetailsClear logClose",
+    "width": 1848,
+    "height": 1002
+  },
+  "detail-log-details-en.png": {
+    "label": "Details",
+    "width": 262,
+    "height": 124
+  },
   "detail-save-project-en.png": {
     "label": "Save project",
     "width": 128,
@@ -463,6 +493,36 @@
     "label": "Bleu ▾",
     "width": 136,
     "height": 80
+  },
+  "detail-color-event-fr.png": {
+    "label": "CouleurCapteur ajouté · C ▾CouleurRouge ▾= ▾Arrêter le moteur60197 · A ▾20Moteur60197 · A ▾VitessesifairesinonQuandCouleurCapteur ajouté · C ▾Rouge ▾pendant au moins (ms)500Événements répétésIgnorer pendant l'exécution ▾",
+    "width": 1272,
+    "height": 576
+  },
+  "detail-if-else-fr.png": {
+    "label": "CouleurCapteur ajouté · C ▾CouleurRouge ▾= ▾Arrêter le moteur60197 · A ▾20Moteur60197 · A ▾Vitessesifairesinon",
+    "width": 1232,
+    "height": 388
+  },
+  "detail-remove-variable-fr.png": {
+    "label": "Supprimer une variableToursSupprimerFermer",
+    "width": 936,
+    "height": 422
+  },
+  "detail-log-button-fr.png": {
+    "label": "Journal d'exécution de Ma mission",
+    "width": 100,
+    "height": 100
+  },
+  "detail-log-story-fr.png": {
+    "label": "Journal d'exécution : Ma missionExécution #1 · 16:13:14▶️Le programme démarre📦Tours commence à 0🎨Capteur ajouté, Port C · Couleur : Rouge👀Je le vois ! Je vérifie qu'il reste 0,5 s✨Couleur (Capteur ajouté, Port C) : c'est parti !❓Est-ce que Rouge = Rouge ? ✅ Oui🛑60197, Port A : le moteur s'arrête🎨Capteur ajouté, Port C · Couleur : Bleu⏹️Le programme s'arrêteDétailsEffacer le journalFermer",
+    "width": 1848,
+    "height": 1002
+  },
+  "detail-log-details-fr.png": {
+    "label": "Détails",
+    "width": 262,
+    "height": 124
   },
   "detail-save-project-fr.png": {
     "label": "Enregistrer le projet",

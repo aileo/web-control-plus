@@ -33,6 +33,11 @@ const french = params.get('lang') === 'fr';
 const scene = params.get('scene') || 'train';
 localStorage.setItem('web-control-plus:language', french ? 'fr' : 'en');
 const hubs = installCaptureHardware(scene, french);
+// Lets the capture script play sensor readings while a program runs.
+Object.assign(window, {
+  captureColor: (color: number) =>
+    hubs[1]?.getDeviceAtPort('C')?.emit('color', { color }),
+});
 const target = (uuid: string, port: string) => JSON.stringify([uuid, port]);
 const number = (value: number) => ({
   shadow: { type: 'math_number', fields: { NUM: value } },
@@ -154,7 +159,56 @@ function Capture() {
             inputs: { DO: { block: stop(hubs[0].uuid) } },
           };
         }
+        if (scene === 'extras') {
+          const source = { TARGET: target(hubs[1].uuid, 'C') };
+          const choice = {
+            type: 'controls_if',
+            extraState: { hasElse: true },
+            inputs: {
+              IF0: {
+                block: {
+                  type: 'logic_compare',
+                  fields: { OP: 'EQ' },
+                  inputs: {
+                    A: { block: { type: 'wcp_color', fields: source } },
+                    B: {
+                      block: {
+                        type: 'wcp_color_value',
+                        fields: { VALUE: '9' },
+                      },
+                    },
+                  },
+                },
+              },
+              DO0: { block: stop(hubs[0].uuid) },
+              ELSE: {
+                block: {
+                  type: 'wcp_motor',
+                  fields: { TARGET: target(hubs[0].uuid, 'A') },
+                  inputs: { SPEED: number(20) },
+                },
+              },
+            },
+          };
+          block =
+            params.get('stage') === 'else'
+              ? choice
+              : {
+                  type: 'wcp_when_color',
+                  fields: {
+                    ...source,
+                    VALUE: '9',
+                    DURATION: 500,
+                    POLICY: 'IGNORE',
+                  },
+                  inputs: { DO: { block: choice } },
+                };
+        }
         update(program.id, name, {
+          variables:
+            scene === 'extras'
+              ? [{ name: french ? 'Tours' : 'Laps', id: 'laps' }]
+              : [],
           blocks: { languageVersion: 0, blocks: [{ ...block, x: 40, y: 35 }] },
         });
       }
@@ -169,8 +223,11 @@ function Capture() {
       }
       if (view === 'offline') await hubs[0].disconnect();
       if (view === 'program') {
+        const label = t('settingsFor', {
+          name: french ? 'Ma mission' : 'My mission',
+        });
         const button = document.querySelector<HTMLButtonElement>(
-          '[data-program-id] button'
+          `[data-program-id] button[aria-label="${label}"]`
         );
         if (!button) throw new Error('Missing program settings button');
         button.click();
